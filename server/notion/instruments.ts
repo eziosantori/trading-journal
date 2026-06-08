@@ -44,6 +44,26 @@ export async function getInstrument(id: string): Promise<Instrument> {
   return mapPage(page)
 }
 
+export async function updateInstrument(id: string, data: {
+  leverage?: number
+  pipValue?: number
+  contractSize?: number
+  tickSize?: number
+  active?: boolean
+}): Promise<Instrument> {
+  const page = await notion.pages.update({
+    page_id: id,
+    properties: {
+      ...(data.leverage != null && { Leverage: { number: data.leverage } }),
+      ...(data.pipValue != null && { PipValue: { number: data.pipValue } }),
+      ...(data.contractSize != null && { ContractSize: { number: data.contractSize } }),
+      ...(data.tickSize != null && { TickSize: { number: data.tickSize } }),
+      ...(data.active != null && { Active: { checkbox: data.active } }),
+    },
+  }) as PageObjectResponse
+  return mapPage(page)
+}
+
 export async function createInstrument(data: {
   name: string
   symbol: string
