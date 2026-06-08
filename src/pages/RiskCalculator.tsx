@@ -23,7 +23,7 @@ export default function RiskCalculator() {
   const locale = useLocale()
   const activeAccountId = useUIStore((s) => s.activeAccountId)
   const { data: accounts = [] } = useAccounts()
-  const { data: instruments = [] } = useInstruments()
+  const { data: instruments = [] } = useInstruments(activeAccountId)
 
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeAccountId) ?? null,

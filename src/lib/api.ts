@@ -63,8 +63,9 @@ export function getAccount(id: string) {
 
 // --- Instruments ---
 
-export function getInstruments() {
-  return request<Instrument[]>('/instruments')
+export function getInstruments(journalId?: string) {
+  const qs = journalId ? `?journalId=${journalId}` : ''
+  return request<Instrument[]>(`/instruments${qs}`)
 }
 
 export function getInstrument(id: string) {

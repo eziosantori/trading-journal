@@ -643,7 +643,7 @@ export default function LogTrade() {
   const [isOfficeDay, setIsOfficeDay] = useState(false)
 
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts()
-  const { data: instruments = [], isLoading: instrumentsLoading } = useInstruments()
+  const { data: instruments = [], isLoading: instrumentsLoading } = useInstruments(data.accountId || null)
 
   const selectedAccount = accounts.find((a) => a.id === data.accountId) ?? null
   const selectedInstrument = instruments.find((i) => i.id === data.instrumentId) ?? null
