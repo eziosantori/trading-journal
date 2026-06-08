@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sun, Moon, Flame, AlertTriangle, ShieldCheck, ShieldAlert, Check, LineChart } from 'lucide-react'
 import { useTodayRoutine, useUpdateRoutine } from '@/hooks/useRoutine'
 import { tradeGuardStatus, type GuardStatus } from '@/lib/routine'
@@ -159,13 +159,12 @@ export default function Routine() {
             <Moon size={15} className="text-blue-400" />
             <p className="text-sm font-medium text-blue-300">Riflessione serale</p>
           </div>
-          <textarea
+          <AutoTextarea
             value={eveningNote}
-            onChange={(e) => setEveningNote(e.target.value)}
+            onChange={setEveningNote}
             onBlur={saveEveningNote}
-            rows={4}
+            minRows={4}
             placeholder={`Come è andata la giornata?\nHo rispettato il piano? Ho usato il sizing corretto?\nCosa mi porto dietro per domani?`}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
           />
         </div>
       )}
@@ -248,13 +247,11 @@ export default function Routine() {
       {/* Daily note */}
       <div className="rounded-lg border bg-card p-4">
         <p className="text-sm font-medium mb-2">Nota del giorno</p>
-        <textarea
+        <AutoTextarea
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={setNote}
           onBlur={saveNote}
-          rows={3}
-          placeholder="Come è andata la giornata? Cosa hai imparato?"
-          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+          placeholder="Appunti della giornata, osservazioni di mercato, idee..."
         />
       </div>
     </div>
@@ -268,6 +265,42 @@ interface ToggleProps {
   done: boolean
   onToggle: () => void
   disabled?: boolean
+}
+
+interface AutoTextareaProps {
+  value: string
+  onChange: (v: string) => void
+  onBlur: () => void
+  placeholder?: string
+  minRows?: number
+  className?: string
+}
+
+function AutoTextarea({ value, onChange, onBlur, placeholder, minRows = 3, className }: AutoTextareaProps) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  // Recalculate height whenever value changes
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [value])
+
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      rows={minRows}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
+      placeholder={placeholder}
+      className={cn(
+        'w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none overflow-hidden',
+        className,
+      )}
+    />
+  )
 }
 
 function RoutineToggle({ icon: Icon, label, sub, done, onToggle, disabled }: ToggleProps) {
