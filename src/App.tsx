@@ -7,6 +7,7 @@ import {
   BarChart2,
   CheckSquare,
   Settings,
+  BookOpen,
 } from 'lucide-react'
 import Dashboard from '@/pages/Dashboard'
 import TradeLog from '@/pages/TradeLog'
@@ -14,6 +15,7 @@ import LogTrade from '@/pages/LogTrade'
 import RiskCalculator from '@/pages/RiskCalculator'
 import Analytics from '@/pages/Analytics'
 import Routine from '@/pages/Routine'
+import Playbook from '@/pages/Playbook'
 import SettingsPage from '@/pages/Settings'
 
 const navItems = [
@@ -23,6 +25,7 @@ const navItems = [
   { to: '/risk', icon: Calculator, label: 'Risk Calculator' },
   { to: '/analytics', icon: BarChart2, label: 'Analytics' },
   { to: '/routine', icon: CheckSquare, label: 'Routine' },
+  { to: '/playbook', icon: BookOpen, label: 'Playbook' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ]
 
@@ -65,6 +68,7 @@ export default function App() {
           <Route path="/risk" element={<RiskCalculator />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/routine" element={<Routine />} />
+          <Route path="/playbook" element={<Playbook />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </main>
