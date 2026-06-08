@@ -21,6 +21,7 @@ import { AlertTriangle } from 'lucide-react'
 import type {
   TradeDirection,
   SetupType,
+  SetupGrade,
   Timeframe,
   Emotion,
   CreateTrade as CreateTradeType,
@@ -49,6 +50,7 @@ interface FormData {
   instrumentId: string
   direction: TradeDirection | ''
   setupType: SetupType | ''
+  setupGrade: SetupGrade | ''
   timeframe: Timeframe
   openDate: string
   // Step 3 — Prezzi & Rischio
@@ -81,6 +83,13 @@ const SETUP_TYPES: SetupType[] = [
 const EMOTIONS: Emotion[] = ['Calm', 'Confident', 'Neutral', 'Uncertain', 'Rushed', 'Frustrated']
 const STEP_LABELS = ['Strumento & Setup', 'Checklist', 'Prezzi & Rischio', 'Contesto', 'Nota Pre-trade']
 
+/** Setup quality grade → suggested risk band (SMB-style dynamic sizing). */
+const SETUP_GRADES: { value: SetupGrade; hint: string; cls: string }[] = [
+  { value: 'A+', hint: 'convergenza forte · rischio 1.5–2%', cls: 'data-[on=true]:border-emerald-500 data-[on=true]:bg-emerald-500/10 data-[on=true]:text-emerald-400' },
+  { value: 'B', hint: 'struttura buona · rischio 0.5–1%', cls: 'data-[on=true]:border-amber-500 data-[on=true]:bg-amber-500/10 data-[on=true]:text-amber-400' },
+  { value: 'C', hint: 'contesto incerto · rischio 0.25%', cls: 'data-[on=true]:border-orange-500 data-[on=true]:bg-orange-500/10 data-[on=true]:text-orange-400' },
+]
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function nowLocal() {
@@ -103,6 +112,7 @@ function buildInitialData(prefill?: Prefill, activeAccountId?: string | null): F
     instrumentId: '',
     direction: 'Long',
     setupType: '',
+    setupGrade: '',
     timeframe: '1h' as Timeframe,
     openDate: nowLocal(),
     calcMode: 'sl-size',
@@ -262,6 +272,29 @@ function StepInstrumentSetup({
             </option>
           ))}
         </select>
+      </div>
+
+      <div>
+        <label className={labelCls}>Grade setup</label>
+        <div className="grid grid-cols-3 gap-2">
+          {SETUP_GRADES.map((g) => (
+            <button
+              key={g.value}
+              type="button"
+              data-on={data.setupGrade === g.value}
+              onClick={() => onChange('setupGrade', data.setupGrade === g.value ? '' : g.value)}
+              className={cn(
+                'rounded-md border border-input px-3 py-2 text-left transition-colors hover:bg-accent',
+                g.cls,
+              )}
+            >
+              <span className="font-mono font-bold text-base">{g.value}</span>
+              <span className="block text-[10px] leading-tight text-muted-foreground mt-0.5">
+                {g.hint}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div>
@@ -739,6 +772,7 @@ export default function LogTrade() {
       spread: data.spread ? n(data.spread) : undefined,
       status: 'Open',
       setupType,
+      setupGrade: data.setupGrade || undefined,
       timeframe: data.timeframe,
       emotion: data.emotion ? (data.emotion as Emotion) : undefined,
       mistakes: [],

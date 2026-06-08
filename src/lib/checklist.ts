@@ -26,6 +26,7 @@ export const GENERIC_RULES: ChecklistItem[] = [
   { id: 'G9', text: 'Fewer than 3 trades executed today' },
   { id: 'G10', text: 'Fewer than 2 consecutive losses today' },
   { id: 'G11', text: 'At least 2h have passed since the last trade' },
+  { id: 'G13', text: 'I have assigned a quality grade to the setup (A+/B/C)' },
   {
     id: 'G12',
     text: 'If today is an office day: this is the first trade of the day',

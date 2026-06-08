@@ -1,7 +1,7 @@
 import type { PageObjectResponse } from '@notionhq/client/build/src/api-endpoints'
 import { notion, DB } from './client'
 import { num, select, richText, titleText, checkbox, dateStart, toRichText } from './helpers'
-import type { DailyRoutine, UpdateRoutine, Emotion } from '../../src/lib/schema'
+import type { DailyRoutine, UpdateRoutine, Emotion, MarketBias } from '../../src/lib/schema'
 
 function mapPage(page: PageObjectResponse): DailyRoutine {
   const p = page.properties
@@ -17,6 +17,10 @@ function mapPage(page: PageObjectResponse): DailyRoutine {
     ruleViolations: num(p, 'RuleViolations'),
     dailyNote: richText(p, 'DailyNote'),
     emotionAvg: select(p, 'EmotionAvg') as Emotion | null,
+    marketBias: select(p, 'MarketBias') as MarketBias | null,
+    marketScenarioA: richText(p, 'MarketScenarioA'),
+    marketScenarioB: richText(p, 'MarketScenarioB'),
+    marketScenarioC: richText(p, 'MarketScenarioC'),
   }
 }
 
@@ -64,6 +68,13 @@ export async function upsertRoutine(data: UpdateRoutine): Promise<DailyRoutine> 
     properties['EveningJournalDone'] = { checkbox: data.eveningJournalDone }
   if (data.dailyNote != null) properties['DailyNote'] = { rich_text: toRichText(data.dailyNote) }
   if (data.emotionAvg != null) properties['EmotionAvg'] = { select: { name: data.emotionAvg } }
+  if (data.marketBias != null) properties['MarketBias'] = { select: { name: data.marketBias } }
+  if (data.marketScenarioA != null)
+    properties['MarketScenarioA'] = { rich_text: toRichText(data.marketScenarioA) }
+  if (data.marketScenarioB != null)
+    properties['MarketScenarioB'] = { rich_text: toRichText(data.marketScenarioB) }
+  if (data.marketScenarioC != null)
+    properties['MarketScenarioC'] = { rich_text: toRichText(data.marketScenarioC) }
 
   if (existing) {
     const page = (await notion.pages.update({

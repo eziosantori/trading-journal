@@ -24,6 +24,10 @@ export const EmotionSchema = z.enum([
   'Frustrated',
 ])
 
+export const MarketBiasSchema = z.enum(['Bullish', 'Neutral', 'Bearish'])
+
+export const SetupGradeSchema = z.enum(['A+', 'B', 'C'])
+
 export const MistakeSchema = z.enum([
   'FOMO',
   'Revenge Trading',
@@ -70,6 +74,7 @@ export const TradeSchema = z.object({
   spread: z.number().nullable(),
   status: TradeStatusSchema,
   setupType: SetupTypeSchema.nullable(),
+  setupGrade: SetupGradeSchema.nullable(),
   timeframe: TimeframeSchema.nullable(),
   emotion: EmotionSchema.nullable(),
   mistakes: z.array(MistakeSchema),
@@ -99,6 +104,7 @@ export const CreateTradeSchema = z.object({
   spread: z.number().optional(),
   status: TradeStatusSchema.default('Open'),
   setupType: SetupTypeSchema,
+  setupGrade: SetupGradeSchema.optional(),
   timeframe: TimeframeSchema.default('1h'),
   emotion: EmotionSchema.optional(),
   mistakes: z.array(MistakeSchema).default([]),
@@ -210,6 +216,11 @@ export const DailyRoutineSchema = z.object({
   ruleViolations: z.number().nullable(),
   dailyNote: z.string().nullable(),
   emotionAvg: EmotionAvgSchema,
+  /** Daily top-down read on the SP500 (drives index bias). */
+  marketBias: MarketBiasSchema.nullable(),
+  marketScenarioA: z.string().nullable(),
+  marketScenarioB: z.string().nullable(),
+  marketScenarioC: z.string().nullable(),
 })
 
 export type DailyRoutine = z.infer<typeof DailyRoutineSchema>
@@ -221,6 +232,10 @@ export const UpdateRoutineSchema = z.object({
   eveningJournalDone: z.boolean().optional(),
   dailyNote: z.string().optional(),
   emotionAvg: EmotionSchema.optional(),
+  marketBias: MarketBiasSchema.optional(),
+  marketScenarioA: z.string().optional(),
+  marketScenarioB: z.string().optional(),
+  marketScenarioC: z.string().optional(),
 })
 
 export type UpdateRoutine = z.infer<typeof UpdateRoutineSchema>
@@ -237,3 +252,5 @@ export type SetupType = z.infer<typeof SetupTypeSchema>
 export type Emotion = z.infer<typeof EmotionSchema>
 export type Mistake = z.infer<typeof MistakeSchema>
 export type Timeframe = z.infer<typeof TimeframeSchema>
+export type MarketBias = z.infer<typeof MarketBiasSchema>
+export type SetupGrade = z.infer<typeof SetupGradeSchema>

@@ -2,7 +2,7 @@ import type { PageObjectResponse } from '@notionhq/client/build/src/api-endpoint
 import { notion, DB } from './client'
 import { num, select, statusProp, multiSelect, richText, titleText, dateStart, relation, toRichText } from './helpers'
 import { getInstrument } from './instruments'
-import type { Trade, CreateTrade, UpdateTrade, CloseTradeRequest, PartialClose, SetupType, Timeframe, Emotion, Mistake, TradeStatus, TradeDirection } from '../../src/lib/schema'
+import type { Trade, CreateTrade, UpdateTrade, CloseTradeRequest, PartialClose, SetupType, SetupGrade, Timeframe, Emotion, Mistake, TradeStatus, TradeDirection } from '../../src/lib/schema'
 
 // --- Mapper: Notion page → Trade ---
 
@@ -26,6 +26,7 @@ function mapPage(page: PageObjectResponse): Trade {
     spread: num(p, 'Spread'),
     status: (statusProp(p, 'Status') ?? 'Open') as TradeStatus,
     setupType: select(p, 'Strategy') as SetupType | null,
+    setupGrade: select(p, 'SetupGrade') as SetupGrade | null,
     timeframe: (select(p, 'Timeframe') ?? '1h') as Timeframe,
     emotion: select(p, 'Sentiment') as Emotion | null,
     mistakes: multiSelect(p, 'Mistakes') as Mistake[],
@@ -134,6 +135,7 @@ export async function createTrade(data: CreateTrade): Promise<Trade> {
   if (data.tags?.length)
     properties['Tags'] = { multi_select: data.tags.map((t) => ({ name: t })) }
   if (data.checklistScore != null) properties['ChecklistScore'] = { number: data.checklistScore }
+  if (data.setupGrade) properties['SetupGrade'] = { select: { name: data.setupGrade } }
   if (data.notes) properties['Notes'] = { rich_text: toRichText(data.notes) }
 
   const page = (await notion.pages.create({

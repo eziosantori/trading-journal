@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Sun, Moon, Flame, AlertTriangle, ShieldCheck, ShieldAlert, Check } from 'lucide-react'
+import { Sun, Moon, Flame, AlertTriangle, ShieldCheck, ShieldAlert, Check, LineChart } from 'lucide-react'
 import { useTodayRoutine, useUpdateRoutine } from '@/hooks/useRoutine'
 import { tradeGuardStatus, type GuardStatus } from '@/lib/routine'
 import { useLocale } from '@/stores/uiStore'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { Emotion } from '@/lib/schema'
+import type { Emotion, MarketBias } from '@/lib/schema'
 
 const EMOTIONS: Emotion[] = ['Calm', 'Confident', 'Neutral', 'Uncertain', 'Rushed', 'Frustrated']
+
+const BIASES: { value: MarketBias; label: string; cls: string }[] = [
+  { value: 'Bullish', label: '▲ Bullish', cls: 'data-[on=true]:border-emerald-500 data-[on=true]:bg-emerald-500/10 data-[on=true]:text-emerald-400' },
+  { value: 'Neutral', label: '▬ Neutral', cls: 'data-[on=true]:border-muted-foreground data-[on=true]:bg-muted data-[on=true]:text-foreground' },
+  { value: 'Bearish', label: '▼ Bearish', cls: 'data-[on=true]:border-red-500 data-[on=true]:bg-red-500/10 data-[on=true]:text-red-400' },
+]
 
 const guardStyles: Record<GuardStatus, { ring: string; text: string; label: string; Icon: typeof ShieldCheck }> = {
   ok: { ring: 'border-emerald-500/40 bg-emerald-500/5', text: 'text-emerald-400', label: 'Sotto controllo', Icon: ShieldCheck },
@@ -33,6 +39,15 @@ export default function Routine() {
     setNote(routine?.dailyNote ?? '')
   }, [routine?.dailyNote])
 
+  const [scenarios, setScenarios] = useState({ a: '', b: '', c: '' })
+  useEffect(() => {
+    setScenarios({
+      a: routine?.marketScenarioA ?? '',
+      b: routine?.marketScenarioB ?? '',
+      c: routine?.marketScenarioC ?? '',
+    })
+  }, [routine?.marketScenarioA, routine?.marketScenarioB, routine?.marketScenarioC])
+
   const prettyDate = new Date(date + 'T00:00:00').toLocaleDateString(locale, {
     weekday: 'long',
     day: 'numeric',
@@ -50,6 +65,16 @@ export default function Routine() {
   }
   function saveNote() {
     if (note !== (routine?.dailyNote ?? '')) update.mutate({ date, dailyNote: note })
+  }
+  function setBias(b: MarketBias) {
+    update.mutate({ date, marketBias: b })
+  }
+  function saveScenario(key: 'a' | 'b' | 'c') {
+    const current = { a: 'marketScenarioA', b: 'marketScenarioB', c: 'marketScenarioC' } as const
+    const original = routine?.[current[key]] ?? ''
+    if (scenarios[key] !== original) {
+      update.mutate({ date, [`marketScenario${key.toUpperCase()}`]: scenarios[key] })
+    }
   }
 
   if (isLoading) {
@@ -117,6 +142,59 @@ export default function Routine() {
           onToggle={toggleEvening}
           disabled={update.isPending}
         />
+      </div>
+
+      {/* Market context — SP500 top-down read */}
+      <div className="rounded-lg border bg-card p-4 space-y-4">
+        <div className="flex items-center gap-2">
+          <LineChart size={18} className="text-muted-foreground" />
+          <p className="text-sm font-medium">Contesto di Mercato — SP500</p>
+        </div>
+
+        <div>
+          <p className="text-xs text-muted-foreground mb-2">Bias del giorno</p>
+          <div className="grid grid-cols-3 gap-2">
+            {BIASES.map((b) => (
+              <button
+                key={b.value}
+                type="button"
+                data-on={routine?.marketBias === b.value}
+                onClick={() => setBias(b.value)}
+                className={cn(
+                  'px-3 py-2 rounded-md text-sm font-medium border border-input text-muted-foreground transition-colors hover:bg-accent',
+                  b.cls,
+                )}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Scenari — come potrebbe muoversi il mercato</p>
+          {(['a', 'b', 'c'] as const).map((key) => (
+            <div key={key} className="flex gap-2">
+              <span className="mt-2 text-sm font-mono font-bold text-muted-foreground w-5 flex-shrink-0">
+                {key.toUpperCase()})
+              </span>
+              <textarea
+                value={scenarios[key]}
+                onChange={(e) => setScenarios((s) => ({ ...s, [key]: e.target.value }))}
+                onBlur={() => saveScenario(key)}
+                rows={2}
+                placeholder={
+                  key === 'a'
+                    ? 'Scenario base: cosa mi aspetto'
+                    : key === 'b'
+                      ? 'Scenario alternativo'
+                      : 'Scenario di rischio (opzionale)'
+                }
+                className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Emotion */}
