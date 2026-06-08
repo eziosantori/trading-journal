@@ -36,3 +36,41 @@ export async function getAccount(id: string): Promise<Account> {
   const page = (await notion.pages.retrieve({ page_id: id })) as PageObjectResponse
   return mapPage(page)
 }
+
+export async function createAccount(data: {
+  name: string
+  broker?: string
+  balance: number
+  startBalance: number
+  currency?: string
+  status?: string
+  category?: string
+  challengeType?: string
+  profitTargetPct?: number
+  maxDailyLossPct?: number
+  maxOverallLossPct?: number
+  minTradingDays?: number
+  description?: string
+  date?: string
+}): Promise<Account> {
+  const page = await notion.pages.create({
+    parent: { database_id: DB.JOURNALS },
+    properties: {
+      Name: { title: [{ text: { content: data.name } }] },
+      Balance: { number: data.balance },
+      StartBalance: { number: data.startBalance },
+      ...(data.broker && { Broker: { select: { name: data.broker } } }),
+      ...(data.currency && { Currency: { select: { name: data.currency } } }),
+      ...(data.status && { Status: { status: { name: data.status } } }),
+      ...(data.category && { Category: { select: { name: data.category } } }),
+      ...(data.challengeType && { ChallengeType: { select: { name: data.challengeType } } }),
+      ...(data.profitTargetPct != null && { ProfitTargetPct: { number: data.profitTargetPct } }),
+      ...(data.maxDailyLossPct != null && { MaxDailyLossPct: { number: data.maxDailyLossPct } }),
+      ...(data.maxOverallLossPct != null && { MaxOverallLossPct: { number: data.maxOverallLossPct } }),
+      ...(data.minTradingDays != null && { MinTradingDays: { number: data.minTradingDays } }),
+      ...(data.description && { Description: { rich_text: [{ text: { content: data.description } }] } }),
+      ...(data.date && { Date: { date: { start: data.date } } }),
+    },
+  }) as PageObjectResponse
+  return mapPage(page)
+}
