@@ -193,6 +193,38 @@ export const RiskCalcFormSchema = z.object({
 
 export type RiskCalcForm = z.infer<typeof RiskCalcFormSchema>
 
+// --- Daily Routine ---
+
+const EmotionAvgSchema = EmotionSchema.nullable()
+
+export const DailyRoutineSchema = z.object({
+  id: z.string(),
+  /** ISO date "YYYY-MM-DD" */
+  date: z.string(),
+  morningReviewDone: z.boolean(),
+  morningReviewTime: z.string().nullable(),
+  eveningJournalDone: z.boolean(),
+  checklistCompleted: z.number().nullable(),
+  checklistTotal: z.number().nullable(),
+  tradesCount: z.number().nullable(),
+  ruleViolations: z.number().nullable(),
+  dailyNote: z.string().nullable(),
+  emotionAvg: EmotionAvgSchema,
+})
+
+export type DailyRoutine = z.infer<typeof DailyRoutineSchema>
+
+/** Partial update for today's routine (any subset of editable fields). */
+export const UpdateRoutineSchema = z.object({
+  date: z.string(),
+  morningReviewDone: z.boolean().optional(),
+  eveningJournalDone: z.boolean().optional(),
+  dailyNote: z.string().optional(),
+  emotionAvg: EmotionSchema.optional(),
+})
+
+export type UpdateRoutine = z.infer<typeof UpdateRoutineSchema>
+
 // --- Inferred types ---
 
 export type Trade = z.infer<typeof TradeSchema>

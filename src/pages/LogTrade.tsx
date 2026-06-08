@@ -6,7 +6,18 @@ import { getChecklist } from '@/lib/checklist'
 import { riskAmount, positionSize, rrRatio, isRiskWithinLimit } from '@/lib/calculations'
 import { useAccounts } from '@/hooks/useDashboard'
 import { useInstruments } from '@/hooks/useInstruments'
+import { useTrades } from '@/hooks/useTrades'
+import { wouldExceedDailyLimit, DAILY_TRADE_LIMIT } from '@/lib/routine'
 import { useUIStore, useLocale } from '@/stores/uiStore'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { AlertTriangle } from 'lucide-react'
 import type {
   TradeDirection,
   SetupType,
@@ -650,6 +661,14 @@ export default function LogTrade() {
   const balance = selectedAccount?.balance ?? 0
   const pipValue = selectedInstrument?.pipValue ?? 0
 
+  // Anti-overtrading guardrail: count today's trades on the selected account.
+  const today = new Date().toISOString().split('T')[0]
+  const { data: todayTrades = [] } = useTrades(
+    data.accountId ? { accountId: data.accountId, from: today, to: today } : undefined,
+  )
+  const tradesToday = todayTrades.length
+  const [showOvertradeGuard, setShowOvertradeGuard] = useState(false)
+
   const mutation = useMutation({
     mutationFn: createTrade,
     onSuccess: () => {
@@ -688,7 +707,16 @@ export default function LogTrade() {
     return true
   }
 
-  function handleSubmit() {
+  function attemptSubmit() {
+    if (wouldExceedDailyLimit(tradesToday)) {
+      setShowOvertradeGuard(true)
+      return
+    }
+    doSubmit()
+  }
+
+  function doSubmit() {
+    setShowOvertradeGuard(false)
     if (!data.setupType || !data.direction) return
 
     const setupType = data.setupType as SetupType
@@ -859,7 +887,7 @@ export default function LogTrade() {
         ) : (
           <button
             type="button"
-            onClick={handleSubmit}
+            onClick={attemptSubmit}
             disabled={mutation.isPending || data.preTradeNote.trim().length === 0}
             className="flex-1 rounded-md bg-primary text-primary-foreground py-2.5 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
           >
@@ -867,6 +895,47 @@ export default function LogTrade() {
           </button>
         )}
       </div>
+
+      {/* Anti-overtrading guardrail */}
+      <Dialog open={showOvertradeGuard} onOpenChange={setShowOvertradeGuard}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-400">
+              <AlertTriangle size={20} />
+              Stai violando la tua regola
+            </DialogTitle>
+            <DialogDescription className="space-y-3 pt-2">
+              <span className="block">
+                Hai già aperto{' '}
+                <span className="font-mono font-bold text-foreground">{tradesToday}</span> trade oggi
+                su questo account. Il tuo limite è{' '}
+                <span className="font-mono font-bold text-foreground">{DAILY_TRADE_LIMIT}</span> al
+                giorno.
+              </span>
+              <span className="block text-amber-400">
+                L'overtrading è una delle abitudini che vuoi eliminare. Sei sicuro di voler
+                registrare comunque questo trade?
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setShowOvertradeGuard(false)}
+              className="flex-1 rounded-md bg-primary text-primary-foreground py-2.5 text-sm font-medium hover:opacity-90 transition-opacity"
+            >
+              Mi fermo qui ✓
+            </button>
+            <button
+              type="button"
+              onClick={doSubmit}
+              className="flex-1 rounded-md border border-red-500/50 text-red-400 py-2.5 text-sm font-medium hover:bg-red-500/10 transition-colors"
+            >
+              Registro la violazione
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

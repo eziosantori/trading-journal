@@ -2,7 +2,7 @@
  * HTTP client for the /api/* backend.
  * All functions return typed responses validated by the caller.
  */
-import type { Trade, Account, Instrument, CreateTrade, UpdateTrade, CloseTradeRequest } from './schema'
+import type { Trade, Account, Instrument, CreateTrade, UpdateTrade, CloseTradeRequest, DailyRoutine, UpdateRoutine } from './schema'
 
 const BASE = '/api'
 
@@ -92,6 +92,31 @@ export interface DashboardStats {
 
 export function getDashboardStats(accountId: string) {
   return request<DashboardStats>(`/stats/dashboard?accountId=${accountId}`)
+}
+
+// --- Routines ---
+
+export interface TodayRoutine {
+  date: string
+  routine: DailyRoutine | null
+  streak: number
+  tradesToday: number
+  dailyTradeLimit: number
+}
+
+export function getTodayRoutine(accountId?: string, date?: string) {
+  const params = new URLSearchParams()
+  if (accountId) params.set('accountId', accountId)
+  if (date) params.set('date', date)
+  const qs = params.toString()
+  return request<TodayRoutine>(`/routines/today${qs ? `?${qs}` : ''}`)
+}
+
+export function updateRoutine(data: UpdateRoutine) {
+  return request<DailyRoutine>('/routines/today', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  })
 }
 
 // --- Image upload ---
