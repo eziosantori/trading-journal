@@ -20,6 +20,7 @@ function routine(date: string, morning: boolean, evening: boolean): DailyRoutine
     tradesCount: null,
     ruleViolations: null,
     dailyNote: null,
+    eveningNote: null,
     emotionAvg: null,
     marketBias: null,
     marketScenarioA: null,

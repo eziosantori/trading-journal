@@ -16,6 +16,7 @@ function mapPage(page: PageObjectResponse): DailyRoutine {
     tradesCount: num(p, 'TradesCount'),
     ruleViolations: num(p, 'RuleViolations'),
     dailyNote: richText(p, 'DailyNote'),
+    eveningNote: richText(p, 'EveningNote'),
     emotionAvg: select(p, 'EmotionAvg') as Emotion | null,
     marketBias: select(p, 'MarketBias') as MarketBias | null,
     marketScenarioA: richText(p, 'MarketScenarioA'),
@@ -67,6 +68,7 @@ export async function upsertRoutine(data: UpdateRoutine): Promise<DailyRoutine> 
   if (data.eveningJournalDone != null)
     properties['EveningJournalDone'] = { checkbox: data.eveningJournalDone }
   if (data.dailyNote != null) properties['DailyNote'] = { rich_text: toRichText(data.dailyNote) }
+  if (data.eveningNote != null) properties['EveningNote'] = { rich_text: toRichText(data.eveningNote) }
   if (data.emotionAvg != null) properties['EmotionAvg'] = { select: { name: data.emotionAvg } }
   if (data.marketBias != null) properties['MarketBias'] = { select: { name: data.marketBias } }
   if (data.marketScenarioA != null)

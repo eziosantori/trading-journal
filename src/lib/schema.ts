@@ -215,6 +215,7 @@ export const DailyRoutineSchema = z.object({
   tradesCount: z.number().nullable(),
   ruleViolations: z.number().nullable(),
   dailyNote: z.string().nullable(),
+  eveningNote: z.string().nullable(),
   emotionAvg: EmotionAvgSchema,
   /** Daily top-down read on the SP500 (drives index bias). */
   marketBias: MarketBiasSchema.nullable(),
@@ -231,6 +232,7 @@ export const UpdateRoutineSchema = z.object({
   morningReviewDone: z.boolean().optional(),
   eveningJournalDone: z.boolean().optional(),
   dailyNote: z.string().optional(),
+  eveningNote: z.string().optional(),
   emotionAvg: EmotionSchema.optional(),
   marketBias: MarketBiasSchema.optional(),
   marketScenarioA: z.string().optional(),

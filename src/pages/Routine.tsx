@@ -39,6 +39,11 @@ export default function Routine() {
     setNote(routine?.dailyNote ?? '')
   }, [routine?.dailyNote])
 
+  const [eveningNote, setEveningNote] = useState('')
+  useEffect(() => {
+    setEveningNote(routine?.eveningNote ?? '')
+  }, [routine?.eveningNote])
+
   const [scenarios, setScenarios] = useState({ a: '', b: '', c: '' })
   useEffect(() => {
     setScenarios({
@@ -65,6 +70,9 @@ export default function Routine() {
   }
   function saveNote() {
     if (note !== (routine?.dailyNote ?? '')) update.mutate({ date, dailyNote: note })
+  }
+  function saveEveningNote() {
+    if (eveningNote !== (routine?.eveningNote ?? '')) update.mutate({ date, eveningNote })
   }
   function setBias(b: MarketBias) {
     update.mutate({ date, marketBias: b })
@@ -143,6 +151,24 @@ export default function Routine() {
           disabled={update.isPending}
         />
       </div>
+
+      {/* Evening reflection — shown when evening journal is active or has content */}
+      {(routine?.eveningJournalDone || eveningNote) && (
+        <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-4">
+          <div className="flex items-center gap-2 mb-2">
+            <Moon size={15} className="text-blue-400" />
+            <p className="text-sm font-medium text-blue-300">Riflessione serale</p>
+          </div>
+          <textarea
+            value={eveningNote}
+            onChange={(e) => setEveningNote(e.target.value)}
+            onBlur={saveEveningNote}
+            rows={4}
+            placeholder={`Come è andata la giornata?\nHo rispettato il piano? Ho usato il sizing corretto?\nCosa mi porto dietro per domani?`}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+          />
+        </div>
+      )}
 
       {/* Market context — SP500 top-down read */}
       <div className="rounded-lg border bg-card p-4 space-y-4">
