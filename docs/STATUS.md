@@ -63,7 +63,7 @@
 - [x] **Trade Log** — table + filters + CSV export
 - [x] **Log Trade** — 5-step wizard (pre-trade note + checklist mandatory)
 - [x] **Analytics** — win rate, P&L by instrument, mistakes, R:R
-- [ ] **Routine Tracker** — daily checklist, streak, weekly review
+- [x] **Routine Tracker** — daily checklist (morning/evening), streak, anti-overtrading guardrail. ⏳ Weekly review form da fare
 - [ ] **Settings** — account config, instruments, active rules
 
 ### Testing — Unit (Vitest)
