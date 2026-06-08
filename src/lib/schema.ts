@@ -174,6 +174,7 @@ export const InstrumentSchema = z.object({
   tickSize: z.number(),
   atr14: z.number().nullable(),
   atrUpdatedAt: z.string().nullable(),
+  journalId: z.string().nullable(),
 })
 
 // --- Risk Calculator Form ---
