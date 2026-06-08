@@ -97,3 +97,40 @@ export function tradePnL(
 export function isRiskWithinLimit(riskPct: number, maxRiskPct = 2): boolean {
   return riskPct <= maxRiskPct
 }
+
+export interface RiskCalcInput {
+  balance: number
+  riskPct: number
+  entry: number
+  sl: number
+  tp: number
+  pipValue: number
+}
+
+export interface RiskCalcResult {
+  riskDollars: number
+  size: number
+  rr: number | null
+  isRiskValid: boolean
+  hasEnoughData: boolean
+}
+
+/**
+ * Aggregates the full Risk Calculator computation in a single pure call.
+ * Used by the Risk Calculator page and reusable elsewhere.
+ */
+export function computeRiskCalc(input: RiskCalcInput): RiskCalcResult {
+  const { balance, riskPct, entry, sl, tp, pipValue } = input
+  const hasEnoughData = balance > 0 && entry > 0 && sl > 0 && pipValue > 0
+  const riskDollars = riskAmount(balance, riskPct)
+  const size = hasEnoughData ? positionSize(balance, riskPct, entry, sl, pipValue) : 0
+  const rr = entry > 0 && sl > 0 && tp > 0 ? rrRatio(entry, sl, tp) : null
+  const currentRiskPct = balance > 0 ? riskPercent(balance, riskDollars) : 0
+  return {
+    riskDollars,
+    size,
+    rr,
+    isRiskValid: isRiskWithinLimit(currentRiskPct),
+    hasEnoughData,
+  }
+}

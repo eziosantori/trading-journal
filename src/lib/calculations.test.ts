@@ -7,6 +7,8 @@ import {
   atrStopLoss,
   tradePnL,
   isRiskWithinLimit,
+  computeRiskCalc,
+  type RiskCalcInput,
 } from './calculations'
 
 describe('riskAmount', () => {
@@ -123,5 +125,55 @@ describe('isRiskWithinLimit', () => {
   it('respects a custom limit', () => {
     expect(isRiskWithinLimit(1, 1)).toBe(true)
     expect(isRiskWithinLimit(1.01, 1)).toBe(false)
+  })
+})
+
+describe('computeRiskCalc', () => {
+  const base: RiskCalcInput = {
+    balance: 100_000,
+    riskPct: 1,
+    entry: 2000,
+    sl: 1990,
+    tp: 2020,
+    pipValue: 100,
+  }
+
+  it('computes risk dollars, size and R:R correctly', () => {
+    const result = computeRiskCalc(base)
+    // risk = 100_000 * 1% = $1000; size = 1000 / (10 * 100) = 1 lot
+    expect(result.riskDollars).toBe(1000)
+    expect(result.size).toBe(1)
+    // R:R: reward = |2020-2000| = 20, risk = |2000-1990| = 10 → 2R
+    expect(result.rr).toBe(2)
+    expect(result.isRiskValid).toBe(true)
+    expect(result.hasEnoughData).toBe(true)
+  })
+
+  it('returns size=0 and hasEnoughData=false when pipValue is 0', () => {
+    const result = computeRiskCalc({ ...base, pipValue: 0 })
+    expect(result.size).toBe(0)
+    expect(result.hasEnoughData).toBe(false)
+  })
+
+  it('returns size=0 when entry equals SL', () => {
+    const result = computeRiskCalc({ ...base, sl: base.entry })
+    expect(result.size).toBe(0)
+  })
+
+  it('returns rr=null when tp is 0', () => {
+    const result = computeRiskCalc({ ...base, tp: 0 })
+    expect(result.rr).toBeNull()
+  })
+
+  it('flags invalid risk when riskPct exceeds 2%', () => {
+    const result = computeRiskCalc({ ...base, riskPct: 3 })
+    expect(result.isRiskValid).toBe(false)
+  })
+
+  it('returns safe defaults when balance is 0', () => {
+    const result = computeRiskCalc({ ...base, balance: 0 })
+    expect(result.riskDollars).toBe(0)
+    expect(result.size).toBe(0)
+    expect(result.hasEnoughData).toBe(false)
   })
 })
