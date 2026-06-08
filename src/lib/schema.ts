@@ -176,6 +176,22 @@ export const InstrumentSchema = z.object({
   atrUpdatedAt: z.string().nullable(),
 })
 
+// --- Risk Calculator Form ---
+
+export const RiskCalcFormSchema = z.object({
+  instrumentId: z.string().min(1, 'Seleziona uno strumento'),
+  direction: TradeDirectionSchema,
+  /** 0 means "not set" — fall back to account balance in the component */
+  balanceOverride: z.coerce.number().min(0).optional(),
+  riskPct: z.coerce.number().positive().max(10, 'Max 10%'),
+  entry: z.coerce.number().positive('Entry obbligatoria'),
+  sl: z.coerce.number().positive('Stop Loss obbligatorio'),
+  /** 0 means "not set" */
+  tp: z.coerce.number().min(0).optional(),
+})
+
+export type RiskCalcForm = z.infer<typeof RiskCalcFormSchema>
+
 // --- Inferred types ---
 
 export type Trade = z.infer<typeof TradeSchema>
