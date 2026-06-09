@@ -9,7 +9,13 @@ import { useInstruments } from '@/hooks/useInstruments'
 import { useUIStore, useLocale } from '@/stores/uiStore'
 import { InstrumentCombobox } from '@/components/InstrumentCombobox'
 import { cn, formatCurrency } from '@/lib/utils'
-import type { TradeDirection } from '@/lib/schema'
+import type { TradeDirection, SetupGrade } from '@/lib/schema'
+
+const GRADE_CONFIG: { grade: SetupGrade; label: string; risk: number; hint: string; cls: string }[] = [
+  { grade: 'A+', label: 'A+', risk: 2.0,  hint: '1.5–2%',   cls: 'data-[on=true]:border-emerald-500 data-[on=true]:bg-emerald-500/10 data-[on=true]:text-emerald-400' },
+  { grade: 'B',  label: 'B',  risk: 1.0,  hint: '0.5–1%',   cls: 'data-[on=true]:border-amber-500  data-[on=true]:bg-amber-500/10  data-[on=true]:text-amber-400'  },
+  { grade: 'C',  label: 'C',  risk: 0.25, hint: '0.25%',    cls: 'data-[on=true]:border-orange-500 data-[on=true]:bg-orange-500/10 data-[on=true]:text-orange-400' },
+]
 
 const inputCls =
   'w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring'
@@ -52,9 +58,10 @@ export default function RiskCalculator() {
     }
   }, [activeAccount, dirtyFields.balanceOverride, setValue])
 
-  const [instrumentId, balanceOverride, riskPct, entry, sl, tp] = watch([
+  const [instrumentId, balanceOverride, setupGrade, riskPct, entry, sl, tp] = watch([
     'instrumentId',
     'balanceOverride',
+    'setupGrade',
     'riskPct',
     'entry',
     'sl',
@@ -99,6 +106,7 @@ export default function RiskCalculator() {
           leverage: selectedInstrument?.leverage,
           accountId: activeAccountId,
           balance: effectiveBalance,
+          setupGrade: data.setupGrade,
         },
       },
     })
@@ -199,8 +207,47 @@ export default function RiskCalculator() {
           />
         </div>
 
+        {/* Grade selector — auto-fills Risk% */}
         <div>
-          <label className={labelCls}>Risk (%)</label>
+          <label className={labelCls}>Voto setup</label>
+          <Controller
+            name="setupGrade"
+            control={control}
+            render={({ field }) => (
+              <div className="grid grid-cols-3 gap-2">
+                {GRADE_CONFIG.map(({ grade, label, risk, hint, cls }) => (
+                  <button
+                    key={grade}
+                    type="button"
+                    data-on={field.value === grade}
+                    onClick={() => {
+                      const next = field.value === grade ? undefined : grade
+                      field.onChange(next)
+                      setValue('riskPct', next ? risk : 1, { shouldDirty: true })
+                    }}
+                    className={cn(
+                      'flex flex-col items-center py-2 rounded-md border border-input text-muted-foreground text-sm transition-colors hover:bg-accent',
+                      cls,
+                    )}
+                  >
+                    <span className="font-bold font-mono">{label}</span>
+                    <span className="text-[11px] opacity-75">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          />
+        </div>
+
+        <div>
+          <label className={labelCls}>
+            Risk (%)
+            {setupGrade && (
+              <span className="ml-2 font-normal text-xs text-muted-foreground">
+                suggerito dal voto {setupGrade} — modifica per override
+              </span>
+            )}
+          </label>
           <input
             type="number"
             step="0.1"

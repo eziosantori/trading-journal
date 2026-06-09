@@ -190,6 +190,8 @@ export const RiskCalcFormSchema = z.object({
   direction: TradeDirectionSchema,
   /** 0 means "not set" — fall back to account balance in the component */
   balanceOverride: z.coerce.number().min(0).optional(),
+  /** Quality grade — drives the suggested riskPct */
+  setupGrade: SetupGradeSchema.optional(),
   riskPct: z.coerce.number().positive().max(10, 'Max 10%'),
   entry: z.coerce.number().positive('Entry obbligatoria'),
   sl: z.coerce.number().positive('Stop Loss obbligatorio'),
