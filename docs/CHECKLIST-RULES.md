@@ -25,11 +25,15 @@ These items always appear, regardless of the chosen setup.
 | G9 | Fewer than 3 trades executed today | Anti-overtrading rule |
 | G10 | Fewer than 2 consecutive losses today | Anti-revenge trading rule |
 | G11 | At least 2h have passed since the last trade | Post-trade cooldown |
+| G14 | No high-impact data due within 2h (CPI, central-bank rates, NFP, GDP) | Volatility filter — avoid macro-event stop-outs |
+| G13 | I have assigned a quality grade to the setup (A+/B/C) | SMB grading — drives dynamic sizing |
 | G12 | If today is an office day: this is the first trade of the day | Work compatibility |
 
-**Total generic items: 12**
+**Total generic items: 14** (13 always-on + G12 conditional)
 
 > G12 is conditional: it appears only if today is marked as an office day (configurable in Settings per weekday).
+>
+> Rule order follows `src/lib/checklist.ts` (G14/G13 inserted before the conditional G12).
 
 ---
 
@@ -46,7 +50,7 @@ Additional items when `Strategy = "Trend Following"`:
 | TF3 | Not entering against a major HTF resistance/support level |
 | TF4 | Entry is on a small consolidation or minor pullback, not chasing price |
 
-**Setup total: 12 generic + 4 = 16 items**
+**Setup total: 13 generic (always-on) + 4 = 17 items**
 
 ---
 
@@ -61,7 +65,7 @@ Additional items when `Strategy = "Pullback to S/R"`:
 | PR3 | Confirmation candle at the level (rejection wick, engulfing, inside bar) |
 | PR4 | Volume shows acceptance at the level (not rejection) |
 
-**Setup total: 12 generic + 4 = 16 items**
+**Setup total: 13 generic (always-on) + 4 = 17 items**
 
 ---
 
@@ -76,7 +80,7 @@ Additional items when `Strategy = "Breakout"`:
 | BO3 | No major resistance/support immediately above/below the target |
 | BO4 | Market is not in a thin session (check instrument market hours) |
 
-**Setup total: 12 generic + 4 = 16 items**
+**Setup total: 13 generic (always-on) + 4 = 17 items**
 
 ---
 
@@ -91,7 +95,7 @@ Additional items when `Strategy = "Range Trading"`:
 | RT3 | Entering AT the range extreme, not in the middle |
 | RT4 | Opposite boundary is at least 2× the risk distance away (adequate R:R) |
 
-**Setup total: 12 generic + 4 = 16 items**
+**Setup total: 13 generic (always-on) + 4 = 17 items**
 
 ---
 
@@ -106,7 +110,7 @@ Additional items when `Strategy = "Mean Reversion"`:
 | MR3 | No fundamental catalyst justifying the move (no major news) |
 | MR4 | Entry is AFTER the first reversal signal, not in anticipation of one |
 
-**Setup total: 12 generic + 4 = 16 items**
+**Setup total: 13 generic (always-on) + 4 = 17 items**
 
 ---
 
@@ -120,7 +124,7 @@ In v1 the setups and their rules are **hardcoded** in the frontend. They are not
 export const GENERIC_RULES: ChecklistItem[] = [
   { id: 'G1', text: 'I have identified market structure on HTF (4h/Daily)' },
   { id: 'G2', text: 'The operational timeframe (1h) is aligned with the HTF' },
-  // ... G3–G12
+  // ... G3–G14 (G14 = high-impact data filter, G13 = setup grade)
 ];
 
 export const SETUP_RULES: Record<SetupType, ChecklistItem[]> = {

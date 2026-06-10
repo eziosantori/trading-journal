@@ -26,6 +26,10 @@ export const GENERIC_RULES: ChecklistItem[] = [
   { id: 'G9', text: 'Fewer than 3 trades executed today' },
   { id: 'G10', text: 'Fewer than 2 consecutive losses today' },
   { id: 'G11', text: 'At least 2h have passed since the last trade' },
+  {
+    id: 'G14',
+    text: 'No high-impact data due within 2h (CPI, central-bank rates, NFP, GDP)',
+  },
   { id: 'G13', text: 'I have assigned a quality grade to the setup (A+/B/C)' },
   {
     id: 'G12',

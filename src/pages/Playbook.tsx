@@ -4,7 +4,7 @@ import {
   Target,
   Brain,
   TrendingUp,
-  ShieldOff,
+  CalendarClock,
   RefreshCw,
   Star,
   AlertCircle,
@@ -212,6 +212,25 @@ export default function Playbook() {
           </RuleItem>
           <RuleItem icon={AlertCircle} variant="warning">
             <strong>Setup C:</strong> Rischio minimo (0.25%) — o skip
+          </RuleItem>
+        </Block>
+
+        <Block label="Calendario Economico · Filtro Volatilità" accent="red">
+          <div className="flex items-start gap-2.5">
+            <CalendarClock size={14} className="mt-0.5 flex-shrink-0 text-red-400" />
+            <p className="text-sm leading-relaxed">
+              Controlla il calendario economico <strong>prima di pianificare gli ingressi.</strong>{' '}
+              Non aprire posizioni nelle <strong>2h precedenti</strong> un dato ad alto impatto: un
+              buon setup può saltare lo stop per pura volatilità, a prescindere dalla qualità.
+            </p>
+          </div>
+          <RuleItem icon={AlertCircle} variant="warning">
+            <strong>Eventi ad alto impatto:</strong> CPI / inflazione, decisioni tassi (Fed, BCE),
+            NFP, GDP, conferenze stampa delle banche centrali.
+          </RuleItem>
+          <RuleItem>
+            Se il dato esce a mercato aperto su una posizione già attiva, lascia lavorare SL/TP — non
+            chiudere in anticipo per paura.
           </RuleItem>
         </Block>
 
