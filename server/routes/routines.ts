@@ -33,4 +33,10 @@ routines.patch('/today', async (c) => {
   return c.json(routine)
 })
 
+routines.get('/recent', async (c) => {
+  const limit = Math.min(Number(c.req.query('limit') ?? '7'), 30)
+  const items = await listRecentRoutines(limit)
+  return c.json(items)
+})
+
 export default routines

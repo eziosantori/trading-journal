@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getTodayRoutine, updateRoutine } from '@/lib/api'
+import { getTodayRoutine, updateRoutine, getRecentRoutines } from '@/lib/api'
 import { useUIStore } from '@/stores/uiStore'
 
 /** Today's routine, streak and trade count for the active account. */
@@ -19,5 +19,12 @@ export function useUpdateRoutine() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routine'] })
     },
+  })
+}
+
+export function useRecentRoutines(limit = 7) {
+  return useQuery({
+    queryKey: ['routine', 'recent', limit],
+    queryFn: () => getRecentRoutines(limit),
   })
 }

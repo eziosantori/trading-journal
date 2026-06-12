@@ -119,6 +119,10 @@ export function updateRoutine(data: UpdateRoutine) {
   })
 }
 
+export function getRecentRoutines(limit = 7) {
+  return request<DailyRoutine[]>(`/routines/recent?limit=${limit}`)
+}
+
 // --- Image upload ---
 
 export async function uploadTradeImage(tradeId: string, file: File): Promise<void> {
