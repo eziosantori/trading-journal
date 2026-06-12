@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import {
   Sun, Moon, Flame, AlertTriangle, ShieldCheck, ShieldAlert,
-  Check, LineChart, Save, Clock,
+  Check, LineChart, Save, Clock, Pencil, X,
 } from 'lucide-react'
 import { useTodayRoutine, useUpdateRoutine, useRecentRoutines } from '@/hooks/useRoutine'
 import { tradeGuardStatus, type GuardStatus } from '@/lib/routine'
@@ -324,12 +324,34 @@ function HistoryTab({ locale }: { locale: string }) {
 }
 
 function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: string }) {
+  const update = useUpdateRoutine()
+  const [isEditing, setIsEditing] = useState(false)
+  const [note, setNote] = useState(r.dailyNote ?? '')
+  const [eveningNote, setEveningNote] = useState(r.eveningNote ?? '')
+
   const prettyDate = new Date(r.date + 'T00:00:00').toLocaleDateString(locale, {
     weekday: 'long', day: 'numeric', month: 'long',
   })
 
+  function startEdit() {
+    setNote(r.dailyNote ?? '')
+    setEveningNote(r.eveningNote ?? '')
+    setIsEditing(true)
+  }
+
+  function cancelEdit() {
+    setIsEditing(false)
+  }
+
+  function save() {
+    const patch: UpdateRoutine = { date: r.date }
+    if (note !== (r.dailyNote ?? '')) patch.dailyNote = note
+    if (eveningNote !== (r.eveningNote ?? '')) patch.eveningNote = eveningNote
+    update.mutate(patch, { onSuccess: () => setIsEditing(false) })
+  }
+
   return (
-    <div className="rounded-lg border bg-card p-4 space-y-3">
+    <div className={cn('rounded-lg border bg-card p-4 space-y-3', isEditing && 'border-primary/30')}>
       {/* Date + badges row */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <p className="text-sm font-semibold capitalize">{prettyDate}</p>
@@ -350,24 +372,72 @@ function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: st
             </span>
           )}
           <div className="flex items-center gap-1">
-            <DoneChip done={r.morningReviewDone} icon={Sun} label="M" />
-            <DoneChip done={r.eveningJournalDone} icon={Moon} label="S" />
+            <DoneChip done={r.morningReviewDone} icon={Sun} label="Mattina" />
+            <DoneChip done={r.eveningJournalDone} icon={Moon} label="Serale" />
           </div>
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={startEdit}
+              className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
+              title="Modifica note"
+            >
+              <Pencil size={13} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Notes */}
-      {(r.dailyNote || r.eveningNote) ? (
-        <div className="space-y-2">
-          {r.dailyNote && (
-            <NoteBlock label="Nota" text={r.dailyNote} />
-          )}
-          {r.eveningNote && (
-            <NoteBlock label="Serale" text={r.eveningNote} accent="blue" />
-          )}
+      {isEditing ? (
+        <div className="space-y-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Nota</p>
+            <AutoTextarea
+              value={note}
+              onChange={setNote}
+              minRows={3}
+              placeholder="Appunti della giornata, osservazioni di mercato, idee..."
+            />
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-400 mb-1">Serale</p>
+            <AutoTextarea
+              value={eveningNote}
+              onChange={setEveningNote}
+              minRows={3}
+              placeholder={`Come è andata la giornata?\nHo rispettato il piano?`}
+              className="border-blue-500/20 focus:ring-blue-500/30"
+            />
+          </div>
+          <div className="flex gap-2 justify-end">
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-input text-sm text-muted-foreground hover:bg-accent transition-colors"
+            >
+              <X size={13} />
+              Annulla
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={update.isPending}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-60 transition-colors"
+            >
+              <Save size={13} />
+              {update.isPending ? 'Salvataggio…' : 'Salva'}
+            </button>
+          </div>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground italic">Nessuna nota</p>
+        (r.dailyNote || r.eveningNote) ? (
+          <div className="space-y-2">
+            {r.dailyNote && <NoteBlock label="Nota" text={r.dailyNote} />}
+            {r.eveningNote && <NoteBlock label="Serale" text={r.eveningNote} accent="blue" />}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground italic">Nessuna nota — clicca la matita per aggiungere</p>
+        )
       )}
     </div>
   )
