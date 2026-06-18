@@ -328,6 +328,7 @@ function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: st
   const [isEditing, setIsEditing] = useState(false)
   const [note, setNote] = useState(r.dailyNote ?? '')
   const [eveningNote, setEveningNote] = useState(r.eveningNote ?? '')
+  const [eveningDone, setEveningDone] = useState(r.eveningJournalDone)
 
   const prettyDate = new Date(r.date + 'T00:00:00').toLocaleDateString(locale, {
     weekday: 'long', day: 'numeric', month: 'long',
@@ -336,6 +337,7 @@ function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: st
   function startEdit() {
     setNote(r.dailyNote ?? '')
     setEveningNote(r.eveningNote ?? '')
+    setEveningDone(r.eveningJournalDone)
     setIsEditing(true)
   }
 
@@ -347,6 +349,7 @@ function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: st
     const patch: UpdateRoutine = { date: r.date }
     if (note !== (r.dailyNote ?? '')) patch.dailyNote = note
     if (eveningNote !== (r.eveningNote ?? '')) patch.eveningNote = eveningNote
+    if (eveningDone !== r.eveningJournalDone) patch.eveningJournalDone = eveningDone
     update.mutate(patch, { onSuccess: () => setIsEditing(false) })
   }
 
@@ -400,7 +403,22 @@ function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: st
             />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-blue-400 mb-1">Serale</p>
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-400">Serale</p>
+              <button
+                type="button"
+                onClick={() => setEveningDone((v) => !v)}
+                className={cn(
+                  'flex items-center gap-1.5 text-xs px-2 py-1 rounded border transition-colors',
+                  eveningDone
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                    : 'border-input text-muted-foreground hover:bg-accent',
+                )}
+              >
+                <Moon size={12} />
+                {eveningDone ? 'Journal fatto ✓' : 'Segna come fatto'}
+              </button>
+            </div>
             <AutoTextarea
               value={eveningNote}
               onChange={setEveningNote}
