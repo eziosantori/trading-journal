@@ -39,6 +39,7 @@ const SETUP_OPTIONS = [
   'Breakout',
   'Range Trading',
   'Mean Reversion',
+  'Initial Balance 60',
 ] as const
 
 const STATUS_STYLES: Record<string, string> = {

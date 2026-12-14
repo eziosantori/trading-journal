@@ -17,9 +17,13 @@ stats.get('/dashboard', async (c) => {
   const todayTrades = allTrades.filter((t) => t.openDate?.startsWith(today) ?? false)
   const closedTrades = allTrades.filter((t) => t.status === 'Closed')
 
+  // Funded account: Balance = balance when journaling started (Date), StartBalance = the
+  // account size the loss limits are computed on. P&L before journaling is the gap between them.
+  const isFunded = account.category === 'Funded'
+
   // Equity curve: one point per closed trade, sorted by close date
   const equityCurve = (() => {
-    let balance = account.startBalance ?? account.balance
+    let balance = isFunded ? account.balance : (account.startBalance ?? account.balance)
     const curve = [{ date: account.date ?? today, balance }]
     const sorted = [...closedTrades]
       .filter((t) => t.closeDate)
@@ -40,15 +44,22 @@ stats.get('/dashboard', async (c) => {
 
   // FTMO progress
   const ftmoProgress = (() => {
-    if (!account.startBalance || !account.profitTargetPct) return null
-    const totalPnl = closedTrades.reduce((s, t) => s + (t.pnl ?? 0), 0)
+    if (!account.startBalance) return null
+    if (!account.profitTargetPct && !isFunded) return null
+    const journalPnl = closedTrades.reduce((s, t) => s + (t.pnl ?? 0), 0)
+    const totalPnl = isFunded ? account.balance - account.startBalance + journalPnl : journalPnl
     const todayPnl = todayTrades.reduce((s, t) => s + (t.pnl ?? 0), 0)
     const profitPct = (totalPnl / account.startBalance) * 100
     const dailyLossUsedPct = todayPnl < 0 ? (Math.abs(todayPnl) / account.startBalance) * 100 : 0
     const overallLossUsedPct =
       totalPnl < 0 ? (Math.abs(totalPnl) / account.startBalance) * 100 : 0
     const tradingDays = new Set(closedTrades.map((t) => t.closeDate?.split('T')[0])).size
-    return { profitPct, dailyLossUsedPct, overallLossUsedPct, tradingDays }
+    const equity = account.startBalance + totalPnl
+    const maxLossBalance =
+      account.maxOverallLossPct != null
+        ? account.startBalance * (1 - account.maxOverallLossPct / 100)
+        : null
+    return { profitPct, dailyLossUsedPct, overallLossUsedPct, tradingDays, equity, maxLossBalance }
   })()
 
   return c.json({

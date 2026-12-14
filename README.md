@@ -59,6 +59,35 @@ pnpm dev:server   # backend only
 
 ---
 
+## Run with Docker (no terminal needed)
+
+The Docker image runs the whole app — API and built frontend — in one container on **http://localhost:8090**. Notion stays the database, so the container holds no data: you can rebuild or delete it freely.
+
+### First time on a machine (macOS or Windows)
+
+1. Install and open **Docker Desktop** (Windows) or **OrbStack / Docker Desktop** (macOS).
+2. Clone the repo and create the `.env` file next to `docker-compose.yml` (copy `.env.example` and fill in the Notion token and database IDs — same file as for local dev). It is read at startup and never copied into the image.
+3. Double-click the launcher in the repo folder:
+   - **Windows:** `start-docker.bat`
+   - **macOS:** `start-docker.command` (first time: right-click → Open, to get past Gatekeeper)
+
+   It builds the image, starts the container and opens the browser at http://localhost:8090. The first build takes a minute or two.
+
+### Day to day
+
+- The container has `restart: unless-stopped`: **it starts by itself whenever Docker starts**, so normally you just open http://localhost:8090.
+- Stop / start / restart / view logs from the Docker Desktop (or OrbStack) window: **Containers → trade-journal**.
+- **After a `git pull`**, double-click the launcher again: it rebuilds the image with the new code and restarts the container.
+- **After changing `.env`**, double-click the launcher again (a plain restart does not reload `env_file`).
+
+### Notes
+
+- Port: 8090 by default. To use another one, add `JOURNAL_PORT=9000` (for example) to `.env` and change the URL in the launcher.
+- Port 3001 inside the container is not published, so the container does not clash with `pnpm dev` or algo-farm's API on 3001: dev and Docker can run at the same time.
+- Equivalent commands, if you prefer the terminal: `docker compose up -d --build` (start/rebuild), `docker compose down` (stop and remove), `docker compose logs -f` (logs).
+
+---
+
 ## Features
 
 | Page | Description |
@@ -110,7 +139,7 @@ npx playwright test   # E2E tests
 
 ## Phases
 
-- **Phase 1 (current):** local MVP, no auth, Notion as database
+- **Phase 1 (current):** local MVP, no auth, Notion as database — runs with `pnpm dev` or as a Docker container (see above)
 - **Phase 2:** deploy to Vercel + Google OAuth (single user, email whitelist)
 
 See `PLAN.md` for the full roadmap and `docs/STATUS.md` for current progress.

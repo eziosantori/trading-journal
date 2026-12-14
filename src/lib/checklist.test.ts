@@ -8,6 +8,7 @@ const ALL_SETUPS: SetupType[] = [
   'Breakout',
   'Range Trading',
   'Mean Reversion',
+  'Initial Balance 60',
 ]
 
 describe('getChecklist', () => {

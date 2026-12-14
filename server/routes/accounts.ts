@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { listAccounts, getAccount, createAccount } from '../notion/accounts'
+import { listAccounts, getAccount, createAccount, updateAccount } from '../notion/accounts'
 
 const accounts = new Hono()
 
@@ -12,6 +12,12 @@ accounts.post('/', async (c) => {
   const body = await c.req.json()
   const account = await createAccount(body)
   return c.json(account, 201)
+})
+
+accounts.patch('/:id', async (c) => {
+  const body = await c.req.json()
+  const account = await updateAccount(c.req.param('id'), body)
+  return c.json(account)
 })
 
 accounts.get('/:id', async (c) => {

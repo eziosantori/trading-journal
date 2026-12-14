@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn, formatCurrency } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { DashboardStats } from '@/lib/api'
 import type { Account } from '@/lib/schema'
@@ -43,12 +43,14 @@ export function FTMOProgress({ account, stats, loading }: FTMOProgressProps) {
   const profitTarget = account?.profitTargetPct ?? 10
   const dailyLimit = account?.maxDailyLossPct ?? 5
   const overallLimit = account?.maxOverallLossPct ?? 10
+  const isFunded = account?.category === 'Funded'
+  const currency = account?.currency ?? 'USD'
 
   return (
     <div className="rounded-lg border bg-card p-4">
       <div className="flex items-center justify-between mb-4">
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          FTMO Progress
+          {isFunded ? 'Risk Limits' : 'FTMO Progress'}
         </p>
         {account && (
           <span className="text-xs text-muted-foreground font-mono">#{account.name}</span>
@@ -67,7 +69,7 @@ export function FTMOProgress({ account, stats, loading }: FTMOProgressProps) {
       ) : stats ? (
         <div className="space-y-4">
           {/* Profit target — higher is better (inverted logic) */}
-          <div>
+          {!isFunded && <div>
             <div className="flex justify-between text-xs mb-1">
               <span className="text-muted-foreground">Profit Target</span>
               <span className="font-mono tabular-nums">
@@ -80,7 +82,7 @@ export function FTMOProgress({ account, stats, loading }: FTMOProgressProps) {
                 style={{ width: `${Math.min((stats.profitPct / profitTarget) * 100, 100)}%` }}
               />
             </div>
-          </div>
+          </div>}
 
           <FTMOBar
             label="Daily Loss Used"
@@ -94,8 +96,26 @@ export function FTMOProgress({ account, stats, loading }: FTMOProgressProps) {
             limitPct={overallLimit}
           />
 
+          {isFunded && stats.maxLossBalance != null && (
+            <div className="flex justify-between text-xs">
+              <span className="text-muted-foreground">
+                Margin to max loss ({formatCurrency(stats.maxLossBalance, currency)})
+              </span>
+              <span
+                className={cn(
+                  'font-mono tabular-nums',
+                  stats.equity - stats.maxLossBalance < stats.maxLossBalance * 0.01
+                    ? 'text-red-400'
+                    : 'text-foreground',
+                )}
+              >
+                {formatCurrency(stats.equity - stats.maxLossBalance, currency)}
+              </span>
+            </div>
+          )}
+
           {/* Trading days */}
-          <div>
+          {!isFunded && <div>
             <div className="flex justify-between text-xs mb-1">
               <span className="text-muted-foreground">Trading Days</span>
               <span className="font-mono tabular-nums">
@@ -111,7 +131,7 @@ export function FTMOProgress({ account, stats, loading }: FTMOProgressProps) {
                 style={{ width: `${Math.min((stats.tradingDays / minDays) * 100, 100)}%` }}
               />
             </div>
-          </div>
+          </div>}
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">No account data available.</p>

@@ -85,6 +85,8 @@ export interface DashboardStats {
     dailyLossUsedPct: number
     overallLossUsedPct: number
     tradingDays: number
+    equity: number
+    maxLossBalance: number | null
   } | null
   recentTrades: Trade[]
   ruleViolationsToday: number

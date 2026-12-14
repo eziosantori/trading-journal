@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.git
+.claude
+notion_db
+playwright-report
+test-results
+*.tsbuildinfo
+.DS_Store

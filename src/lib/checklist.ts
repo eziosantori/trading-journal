@@ -78,6 +78,12 @@ export const SETUP_RULES: Record<SetupType, ChecklistItem[]> = {
     { id: 'MR3', text: 'No fundamental catalyst justifying the move (no major news)' },
     { id: 'MR4', text: 'Entry is AFTER the first reversal signal, not in anticipation of one' },
   ],
+  'Initial Balance 60': [
+    { id: 'IB1', text: 'Initial Balance (first 60 min of the cash session) is complete: IB high/low marked' },
+    { id: 'IB2', text: 'Entry is on the break of the IB high (long) or IB low (short), not inside the range' },
+    { id: 'IB3', text: 'IB width is reasonable vs ATR (not an abnormally wide or narrow range)' },
+    { id: 'IB4', text: 'Stop placed on the opposite side / mid of the IB, target defined before entry' },
+  ],
 }
 
 /**

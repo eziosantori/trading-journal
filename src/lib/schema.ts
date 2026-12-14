@@ -13,6 +13,7 @@ export const SetupTypeSchema = z.enum([
   'Breakout',
   'Range Trading',
   'Mean Reversion',
+  'Initial Balance 60',
 ])
 
 export const EmotionSchema = z.enum([

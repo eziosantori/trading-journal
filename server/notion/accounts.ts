@@ -37,6 +37,38 @@ export async function getAccount(id: string): Promise<Account> {
   return mapPage(page)
 }
 
+export async function updateAccount(id: string, data: {
+  name?: string
+  balance?: number
+  startBalance?: number
+  category?: string
+  challengeType?: string
+  profitTargetPct?: number | null
+  maxDailyLossPct?: number | null
+  maxOverallLossPct?: number | null
+  minTradingDays?: number | null
+  description?: string
+  date?: string
+}): Promise<Account> {
+  const page = await notion.pages.update({
+    page_id: id,
+    properties: {
+      ...(data.name && { Name: { title: [{ text: { content: data.name } }] } }),
+      ...(data.balance != null && { Balance: { number: data.balance } }),
+      ...(data.startBalance != null && { StartBalance: { number: data.startBalance } }),
+      ...(data.category && { Category: { select: { name: data.category } } }),
+      ...(data.challengeType && { ChallengeType: { select: { name: data.challengeType } } }),
+      ...(data.profitTargetPct !== undefined && { ProfitTargetPct: { number: data.profitTargetPct } }),
+      ...(data.maxDailyLossPct !== undefined && { MaxDailyLossPct: { number: data.maxDailyLossPct } }),
+      ...(data.maxOverallLossPct !== undefined && { MaxOverallLossPct: { number: data.maxOverallLossPct } }),
+      ...(data.minTradingDays !== undefined && { MinTradingDays: { number: data.minTradingDays } }),
+      ...(data.description && { Description: { rich_text: [{ text: { content: data.description } }] } }),
+      ...(data.date && { Date: { date: { start: data.date } } }),
+    },
+  }) as PageObjectResponse
+  return mapPage(page)
+}
+
 export async function createAccount(data: {
   name: string
   broker?: string

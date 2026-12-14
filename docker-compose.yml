@@ -1,0 +1,12 @@
+services:
+  trade-journal:
+    build: .
+    image: trade-journal:latest
+    container_name: trade-journal
+    env_file: .env            # Notion token + database IDs (never baked into the image)
+    environment:
+      PORT: 3001
+      TZ: Europe/Rome
+    ports:
+      - "${JOURNAL_PORT:-8090}:3001"
+    restart: unless-stopped   # comes back by itself whenever Docker starts

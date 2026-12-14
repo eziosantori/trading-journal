@@ -79,6 +79,7 @@ const SETUP_TYPES: SetupType[] = [
   'Breakout',
   'Range Trading',
   'Mean Reversion',
+  'Initial Balance 60',
 ]
 const EMOTIONS: Emotion[] = ['Calm', 'Confident', 'Neutral', 'Uncertain', 'Rushed', 'Frustrated']
 const STEP_LABELS = ['Strumento & Setup', 'Checklist', 'Prezzi & Rischio', 'Contesto', 'Nota Pre-trade']
