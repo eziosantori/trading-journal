@@ -1,7 +1,7 @@
 # Piano di lavoro: trade-journal come artifact Claude (runtime connettore Notion)
 
 **Branch di integrazione:** `feat/claude-artifact-runtime` (da `main` @ `46ab91e`)
-**Ultimo aggiornamento:** 2026-12-17, ondata 1 (T1–T4) e fix T3b mergiati; ondata 2 (T5, T6) avviata.
+**Ultimo aggiornamento:** 2026-12-17, ondate 1 e 2 mergiate (T1–T6 + T3b). Prossimo: T7, serve l'utente.
 **Fonti:** `HANDOFF.md` (richiesta originale), `SPIKE.md` (formati verificati sul connettore reale).
 
 ---
@@ -18,8 +18,8 @@ Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ b
 | T3 | `JournalRepository` + `HttpBackendRepository`, hook ricablati | `feat/car-t3-repository` | 1 | Sonnet | no  | ✅ | #1 · parziale: `LogTrade.tsx`, `TradeLog.tsx` importano ancora `api.ts` (file fuori lista) |
 | T4 | Parser formato connettore, uno per entità | `feat/car-t4-mcp-parsers` | 1 | Sonnet | **sì, 4 worker**  | ✅ | #4 · TODO scrittura: multi-select, checkbox, escape testo; id = 32 hex |
 | T3b | Completa T3 nelle pagine + fix errori `tsc`/lint preesistenti | `feat/car-t3b-fixes` | 1 | Sonnet | no | ✅ | #5 · gate tutto verde; `build` OK |
-| T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | 🔄 | dipende da T2, T3, T4 |
-| T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | 🔄 | parallelo a T5 |
+| T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | ✅ | #7 · TODO(T7): firma `callTool`, codici errore auth, chiave righe del payload |
+| T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | ✅ | #6 · modalità artifact letta da `argv` in `vite.config.ts` |
 | T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | ⏳ | serve il tuo clic di consenso |
 | T8 | Scritture in `ClaudeMcpRepository` (create/update/close, routine, account, strumenti) | `feat/car-t8-mcp-writes` | 4 | Sonnet | no | ⏳ | dipende da T7 e da D1, D2 |
 | T9 | Review finale, lista non-portabile, PR verso `main` | `feat/claude-artifact-runtime` | 5 | **Opus** | sì, review | ⏳ | merge su main solo con tuo ok |
@@ -72,7 +72,7 @@ I file toccati dai task della stessa ondata non si sovrappongono (vedi "File" in
 
 ```bash
 export PATH="/Users/esantori/.local/share/mise/shims:$PATH"
-npx vitest run          # baseline: 147 test verdi dopo l'ondata 1 (85 all'inizio); nessuno può diventare rosso
+npx vitest run          # baseline: 160 test verdi dopo l'ondata 2 (85 all'inizio); nessuno può diventare rosso
 npx tsc -b              # nessun errore di tipi
 npm run lint            # nessun errore nuovo
 ```
@@ -164,3 +164,5 @@ Aggiorna `MAPPING.md` (sezione "Non portabile"), `docs/STATUS.md`, `CLAUDE.md` (
 | 2026-12-17 | Ondata 1 mergiata: T1 (#3), T2 (#2), T3 (#1), T4 (#4). Gate sul branch: vitest 147/147; `tsc -b` 10 errori e lint 1 errore, **già presenti** prima dell'ondata (`schema.test.ts`, `Routine.tsx:290`, `vite.config.ts:7`, `TradeLog.tsx:28`); `npm run build` fallisce per gli stessi errori di `tsc`. Lint analizza anche `.claude/worktrees/`. |
 | 2026-12-17 | Da decidere prima dell'ondata 2: fix degli errori preesistenti (servono a T6, che richiede `npm run build` verde) e completamento di T3 nelle due pagine. Da T4 per T5: `DashboardStats` è definito sia in `stats.ts` sia in `repository/types.ts`; schema Rules/DailyRoutines non verificato dal vivo; `ATRUpdatedAt` è number in Notion. |
 | 2026-12-17 | T3b mergiato (#5): nessun file fuori da `repository/` importa più `api.ts`; `DashboardStats` unico (in `stats.ts`); `tsc -b` 0 errori, lint 0 errori, `npm run build` OK. Avviata l'ondata 2 (T5, T6). |
+| 2026-12-17 | Ondata 2 mergiata: T6 (#6), T5 (#7). Gate sul branch: vitest 160/160, `tsc -b` 0, lint 0 errori, `npm run build` e `npm run build:artifact` OK; `dist-artifact/index.html` solo path relativi, nessun host esterno nel bundle. T5 e T6 eseguiti dalle sessioni di T4 e T1 (stesso modello). |
+| 2026-12-17 | Da verificare in T7 (dal vivo): firma di `callTool` (assunta `callTool(server, tool, input)`), forma degli argomenti di `notion-query-data-sources` (`{data:{mode,data_source_url,filter,sort,limit,start_cursor}}`), chiave delle righe (`results`), codici errore di autorizzazione, `notion-fetch` con URL di pagina e id a 32 hex. Freschezza = ultimo successo locale (`callTool` non dà `cache.storedAt`). Data source DailyRoutines verificato da T5 (checkbox in lettura `__YES__`/`__NO__`); Rules registrato ma non usato. Per T9: togliere il cast di `import.meta` in `main.tsx` (ora c'è `vite-env.d.ts`). |
