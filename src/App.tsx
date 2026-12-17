@@ -17,6 +17,7 @@ import Analytics from '@/pages/Analytics'
 import Routine from '@/pages/Routine'
 import Playbook from '@/pages/Playbook'
 import SettingsPage from '@/pages/Settings'
+import ConnectorStatus from '@/components/ConnectorStatus'
 
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -61,6 +62,7 @@ export default function App() {
 
       {/* Main content */}
       <main className="flex-1 overflow-auto">
+        <ConnectorStatus />
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/trades" element={<TradeLog />} />
