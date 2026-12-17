@@ -1,7 +1,7 @@
 # Piano di lavoro: trade-journal come artifact Claude (runtime connettore Notion)
 
 **Branch di integrazione:** `feat/claude-artifact-runtime` (da `main` @ `46ab91e`)
-**Ultimo aggiornamento:** 2026-12-17, piano approvato. Nessun task avviato.
+**Ultimo aggiornamento:** 2026-12-17, ondata 1 (T1–T4) mergiata nel branch di integrazione.
 **Fonti:** `HANDOFF.md` (richiesta originale), `SPIKE.md` (formati verificati sul connettore reale).
 
 ---
@@ -13,10 +13,10 @@ Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ b
 
 | ID | Task | Branch | Ondata | Modello | Swarm | Stato | PR / note |
 |---|---|---|---|---|---|---|---|
-| T1 | Inventario route → `MAPPING.md` | `feat/car-t1-mapping` | 1 | Haiku | no | ⏳ | |
-| T2 | Calcoli dashboard in modulo puro + test | `feat/car-t2-stats-module` | 1 | Sonnet | no | ⏳ | |
-| T3 | `JournalRepository` + `HttpBackendRepository`, hook ricablati | `feat/car-t3-repository` | 1 | Sonnet | no | ⏳ | |
-| T4 | Parser formato connettore, uno per entità | `feat/car-t4-mcp-parsers` | 1 | Sonnet | **sì, 4 worker** | ⏳ | |
+| T1 | Inventario route → `MAPPING.md` | `feat/car-t1-mapping` | 1 | Haiku | no  | ✅ | #3 · 18 route, non 20 (`/api/health` in `server/app.ts`) |
+| T2 | Calcoli dashboard in modulo puro + test | `feat/car-t2-stats-module` | 1 | Sonnet | no  | ✅ | #2 · `today` ora data locale (`localDateString`) |
+| T3 | `JournalRepository` + `HttpBackendRepository`, hook ricablati | `feat/car-t3-repository` | 1 | Sonnet | no  | ✅ | #1 · parziale: `LogTrade.tsx`, `TradeLog.tsx` importano ancora `api.ts` (file fuori lista) |
+| T4 | Parser formato connettore, uno per entità | `feat/car-t4-mcp-parsers` | 1 | Sonnet | **sì, 4 worker**  | ✅ | #4 · TODO scrittura: multi-select, checkbox, escape testo; id = 32 hex |
 | T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | ⏳ | dipende da T2, T3, T4 |
 | T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | ⏳ | parallelo a T5 |
 | T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | ⏳ | serve il tuo clic di consenso |
@@ -160,3 +160,5 @@ Aggiorna `MAPPING.md` (sezione "Non portabile"), `docs/STATUS.md`, `CLAUDE.md` (
 | Data | Evento |
 |---|---|
 | 2026-12-17 | Spike completato (`SPIKE.md`); piano scritto e salvato; branch di integrazione creato. |
+| 2026-12-17 | Ondata 1 mergiata: T1 (#3), T2 (#2), T3 (#1), T4 (#4). Gate sul branch: vitest 147/147; `tsc -b` 10 errori e lint 1 errore, **già presenti** prima dell'ondata (`schema.test.ts`, `Routine.tsx:290`, `vite.config.ts:7`, `TradeLog.tsx:28`); `npm run build` fallisce per gli stessi errori di `tsc`. Lint analizza anche `.claude/worktrees/`. |
+| 2026-12-17 | Da decidere prima dell'ondata 2: fix degli errori preesistenti (servono a T6, che richiede `npm run build` verde) e completamento di T3 nelle due pagine. Da T4 per T5: `DashboardStats` è definito sia in `stats.ts` sia in `repository/types.ts`; schema Rules/DailyRoutines non verificato dal vivo; `ATRUpdatedAt` è number in Notion. |
