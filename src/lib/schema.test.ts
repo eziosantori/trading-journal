@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { CreateTradeSchema, UpdateTradeSchema } from './schema'
 
-const BASE: Parameters<typeof CreateTradeSchema.safeParse>[0] = {
+const BASE = {
   direction: 'Long',
   entryPrice: 20_000,
   sl: 19_800,

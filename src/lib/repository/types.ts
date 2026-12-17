@@ -16,29 +16,15 @@ import type {
   UpdateRoutine,
 } from '../schema'
 
+import type { DashboardStats } from '../stats'
+
+export type { DashboardStats }
+
 export interface TradeFilters {
   accountId?: string
   instrument?: string
   from?: string
   to?: string
-}
-
-export interface DashboardStats {
-  equityCurve: { date: string; balance: number }[]
-  todayPnl: number
-  todayTradeCount: number
-  todayWinRate: number | null
-  weeklyWinRate: number | null
-  ftmoProgress: {
-    profitPct: number
-    dailyLossUsedPct: number
-    overallLossUsedPct: number
-    tradingDays: number
-    equity: number
-    maxLossBalance: number | null
-  } | null
-  recentTrades: Trade[]
-  ruleViolationsToday: number
 }
 
 export interface TodayRoutine {

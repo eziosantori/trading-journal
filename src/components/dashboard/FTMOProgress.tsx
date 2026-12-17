@@ -1,6 +1,6 @@
 import { cn, formatCurrency } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { DashboardStats } from '@/lib/api'
+import type { DashboardStats } from '@/lib/repository'
 import type { Account } from '@/lib/schema'
 
 interface FTMOBarProps {
