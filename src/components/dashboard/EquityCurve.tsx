@@ -9,7 +9,7 @@ import {
 } from 'recharts'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatCurrency } from '@/components/PnL'
-import type { DashboardStats } from '@/lib/api'
+import type { DashboardStats } from '@/lib/repository'
 
 interface EquityCurveProps {
   data: DashboardStats['equityCurve']

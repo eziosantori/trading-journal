@@ -293,7 +293,7 @@ export default function Routine() {
   )
 }
 
-function HistoryTab({ locale }: { locale: string }) {
+function HistoryTab({ locale }: { locale: string | undefined }) {
   const { data: routines, isLoading } = useRecentRoutines(7)
 
   if (isLoading) {
@@ -323,7 +323,7 @@ function HistoryTab({ locale }: { locale: string }) {
   )
 }
 
-function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: string }) {
+function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: string | undefined }) {
   const update = useUpdateRoutine()
   const [isEditing, setIsEditing] = useState(false)
   const [note, setNote] = useState(r.dailyNote ?? '')

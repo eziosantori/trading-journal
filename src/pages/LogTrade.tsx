@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createTrade } from '@/lib/api'
+import { repository } from '@/lib/repository'
 import { getChecklist } from '@/lib/checklist'
 import { riskAmount, positionSize, rrRatio, isRiskWithinLimit } from '@/lib/calculations'
 import { useAccounts } from '@/hooks/useDashboard'
@@ -704,7 +704,7 @@ export default function LogTrade() {
   const [showOvertradeGuard, setShowOvertradeGuard] = useState(false)
 
   const mutation = useMutation({
-    mutationFn: createTrade,
+    mutationFn: repository.createTrade,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trades'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })

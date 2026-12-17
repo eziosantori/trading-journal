@@ -23,9 +23,9 @@ import { PnL } from '@/components/PnL'
 import { useTrades } from '@/hooks/useTrades'
 import { useInstruments } from '@/hooks/useInstruments'
 import { useUIStore, useLocale } from '@/stores/uiStore'
-import { closeTrade } from '@/lib/api'
+import { repository } from '@/lib/repository'
 import { tradePnL } from '@/lib/calculations'
-import { cn, formatDate, formatDateTime, formatCurrency } from '@/lib/utils'
+import { cn, formatDate, formatDateTime } from '@/lib/utils'
 import type { Trade, PartialClose, CloseTradeRequest } from '@/lib/schema'
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -120,7 +120,7 @@ function CloseModal({
   const isValid = nExit > 0 && nSize > 0 && nSize <= remaining + 0.00001
 
   const mutation = useMutation({
-    mutationFn: (req: CloseTradeRequest) => closeTrade(trade.id, req),
+    mutationFn: (req: CloseTradeRequest) => repository.closeTrade(trade.id, req),
     onSuccess: () => {
       onOpenChange(false)
       onSuccess()
