@@ -14,7 +14,21 @@
       "Bash(git push:*)",
       "Bash(npx vitest:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Read(//Users/esantori/git/personal/trading-ecosystem/packages/risk/**)",
+      "Read(//Users/esantori/git/personal/trading-ecosystem/packages/risk/src/**)",
+      "Bash(ps -p 59433 -o pid,ppid,etime,command)",
+      "Bash(npm run *)",
+      "Bash(python3 -m json.tool)",
+      "Bash(npx ctx7@latest library \"OneFunded\" \"1-step challenge rules profit target max drawdown\")",
+      "Bash(python3 -m json.tool /tmp/new_account)",
+      "Bash(python3 -c \"import json,sys; [print\\(f\\\\\"{a['name']} | {a['broker']} | {a['balance']} | {a['challengeType']} | PT:{a['profitTargetPct']}% DL:{a['maxDailyLossPct']}% OL:{a['maxOverallLossPct']}%\\\\\"\\) for a in json.load\\(sys.stdin\\)]\")",
+      "Bash(python3 -c ' *)",
+      "Bash(grep -o \"^export {[^}]*}\\\\|  [A-Z][a-zA-Z]*,\" src/components/ui/dialog.tsx)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); r=d['routine']; print\\('eveningJournalDone:', r['eveningJournalDone'], '| streak:', d['streak']\\)\")",
+      "Skill(run)",
+      "Skill(run:*)",
+      "mcp__Claude_Preview__preview_start"
     ]
   }
 }
