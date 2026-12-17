@@ -1,0 +1,162 @@
+# Piano di lavoro: trade-journal come artifact Claude (runtime connettore Notion)
+
+**Branch di integrazione:** `feat/claude-artifact-runtime` (da `main` @ `46ab91e`)
+**Ultimo aggiornamento:** 2026-12-17, piano approvato. Nessun task avviato.
+**Fonti:** `HANDOFF.md` (richiesta originale), `SPIKE.md` (formati verificati sul connettore reale).
+
+---
+
+## Stato
+
+Aggiorna questa tabella **solo la sessione coordinatrice**, sul branch di integrazione, dopo il merge di ogni task.
+Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ bloccato
+
+| ID | Task | Branch | Ondata | Modello | Swarm | Stato | PR / note |
+|---|---|---|---|---|---|---|---|
+| T1 | Inventario route → `MAPPING.md` | `feat/car-t1-mapping` | 1 | Haiku | no | ⏳ | |
+| T2 | Calcoli dashboard in modulo puro + test | `feat/car-t2-stats-module` | 1 | Sonnet | no | ⏳ | |
+| T3 | `JournalRepository` + `HttpBackendRepository`, hook ricablati | `feat/car-t3-repository` | 1 | Sonnet | no | ⏳ | |
+| T4 | Parser formato connettore, uno per entità | `feat/car-t4-mcp-parsers` | 1 | Sonnet | **sì, 4 worker** | ⏳ | |
+| T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | ⏳ | dipende da T2, T3, T4 |
+| T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | ⏳ | parallelo a T5 |
+| T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | ⏳ | serve il tuo clic di consenso |
+| T8 | Scritture in `ClaudeMcpRepository` (create/update/close, routine, account, strumenti) | `feat/car-t8-mcp-writes` | 4 | Sonnet | no | ⏳ | dipende da T7 e da D1, D2 |
+| T9 | Review finale, lista non-portabile, PR verso `main` | `feat/claude-artifact-runtime` | 5 | **Opus** | sì, review | ⏳ | merge su main solo con tuo ok |
+
+### Decisioni aperte (le prendi tu)
+
+| ID | Domanda | Blocca | Stato |
+|---|---|---|---|
+| D1 | `RiskPercent` ha scale diverse nei dati (es. 0,0166 e 0,48): qual è quella giusta, e i dati vecchi vanno corretti? | T8 | ⏳ |
+| D2 | Account di test in Notion su cui provare le scritture (crealo tu, poi scrivi qui il nome) | T8 | ⏳ |
+| D3 | Dopo il merge: il backend resta (due build) o si spegne? Proposta: resta almeno 4 settimane | T9 | ⏳ proposta: resta |
+
+---
+
+## Ruoli e sessioni
+
+- **Sessione coordinatrice** (una, in questo repo, sul branch di integrazione, modello **Sonnet**):
+  avvia le sotto-sessioni, legge i loro report, controlla le diff, fa merge delle PR dei task nel branch di integrazione,
+  aggiorna la tabella Stato. Non scrive codice di prodotto. Passa a Opus solo per T9.
+- **Una sotto-sessione per task**, ciascuna nel proprio worktree e sul proprio branch (tabella sopra), creato dal branch di integrazione
+  aggiornato. A fine lavoro: test verdi, commit, push, PR **verso `feat/claude-artifact-runtime`** (mai verso `main`), report di 5 righe.
+- Le sotto-sessioni **non** modificano `PLAN.md`: lo stato lo aggiorna solo il coordinatore, così non ci sono conflitti.
+
+### Criterio di scelta del modello
+
+| Tipo di lavoro | Modello |
+|---|---|
+| Lavoro meccanico con un template chiuso (tabelle, config di build, rinomina) | Haiku |
+| Scrivere codice e test con giudizio locale | Sonnet |
+| Review trasversale, decisioni di architettura, escalation di un task bloccato | Opus |
+| Calcoli e controlli numerici | codice e test, non un modello |
+
+Swarm solo dove il lavoro si divide in pezzi **indipendenti con file separati** (T4, review di T9). Il resto è sequenziale dentro la sessione.
+
+### Ondate
+
+```
+Ondata 1 (in parallelo):  T1 · T2 · T3 · T4
+Ondata 2 (in parallelo):  T5 · T6            ← dopo il merge di T2, T3, T4
+Ondata 3:                 T7                 ← dopo il merge di T5, T6
+Ondata 4:                 T8                 ← dopo T7 e D1, D2
+Ondata 5:                 T9
+```
+
+I file toccati dai task della stessa ondata non si sovrappongono (vedi "File" in ogni task). Se un task deve toccare un file non suo, si ferma e lo segnala al coordinatore.
+
+---
+
+## Quality gate (ogni task, prima della PR)
+
+```bash
+export PATH="/Users/esantori/.local/share/mise/shims:$PATH"
+npx vitest run          # baseline: 85 test verdi al 2026-12-17; nessuno può diventare rosso
+npx tsc -b              # nessun errore di tipi
+npm run lint            # nessun errore nuovo
+```
+
+Da T6 in poi anche: `npm run build` (build attuale) e `VITE_RUNTIME=artifact npm run build:artifact`.
+Il backend locale deve continuare a funzionare: `npm run dev` deve mostrare dashboard e trade log come prima.
+
+## Regole valide per tutti i task
+
+- Notion resta l'unico database. Nessun segreto lato client. Il backend Hono non si cancella.
+- Fixture dei test **inventate**: mai copiare righe reali da Notion nel codice o nei test.
+- Valori da Notion mai trattati come markup (React lo fa già; attenzione a `dangerouslySetInnerHTML`, label di grafici, attributi). Link solo se iniziano con `https://`.
+- Argomenti dei tool del connettore: solo quelli verificati in `SPIKE.md` o con `describeTool`. Se mancano, `TODO` esplicito, non indovinare.
+- Commit in inglese, stile del repo (`feat:`, `chore:`, `test:`), con la riga Co-Authored-By.
+
+---
+
+## Task
+
+### T1 — Inventario route → `MAPPING.md` (Haiku)
+**File:** solo `docs/artifact-port/MAPPING.md`.
+Una riga per ognuna delle 20 route in `server/routes/*.ts`, colonne fisse:
+`route | metodo Notion oggi | tool del connettore | logica extra | destinazione (frontend / task pianificato / da eliminare) | note`.
+Tool del connettore: `databases.query` → `notion-query-data-sources` (rows), `pages.retrieve` → `notion-fetch`,
+`pages.create` → `notion-create-pages`, `pages.update` → `notion-update-page`.
+Più una sezione "Non portabile" (oggi: nessun cron o webhook; upload screenshot mai implementato; paginazione oltre 100 righe da gestire) e una sezione "Differenze di formato" che rimanda a `SPIKE.md`.
+**Fatto quando:** 20 righe, ogni riga verificata leggendo il file della route.
+
+### T2 — Calcoli dashboard in modulo puro (Sonnet)
+**File:** `src/lib/stats.ts`, `src/lib/stats.test.ts`, `server/routes/stats.ts`.
+Sposta da `server/routes/stats.ts` in `src/lib/stats.ts` equity curve, win rate e progressi FTMO come funzioni pure
+(`computeDashboard(account, trades, today)`), con `today` passato come parametro (data locale, non `toISOString`).
+La route Hono le importa (come già fa con `src/lib/routine.ts`). Output identico a oggi.
+**Fatto quando:** test che coprono account Funded e non Funded, giorno senza trade, trade senza `closeDate`; la risposta di `/api/stats/dashboard` non cambia.
+
+### T3 — `JournalRepository` (Sonnet)
+**File:** `src/lib/repository/types.ts`, `src/lib/repository/http.ts`, `src/lib/repository/index.ts`, `src/hooks/*`, `src/lib/api.ts`.
+Interfaccia con un metodo per ogni funzione di `src/lib/api.ts` (stessi tipi di `schema.ts`), più `getDashboard(accountId)`.
+`HttpBackendRepository` incapsula le fetch di oggi. `index.ts` esporta l'implementazione scelta (per ora solo HTTP; il ramo `artifact` lo aggiunge T5).
+Gli hook TanStack Query usano il repository, non `api.ts`.
+**Fatto quando:** nessun componente o hook importa più `api.ts` direttamente; app locale invariata.
+
+### T4 — Parser del formato connettore (Sonnet, swarm di 4)
+**File:** `src/lib/notion-mcp/shared.ts` più un file e un test per entità: `trades.ts`, `accounts.ts`, `instruments.ts`, `routines.ts` (con `rules`).
+La sessione scrive prima `shared.ts` (utility verificate in `SPIKE.md`: array da stringa JSON, de-escape markdown, id dall'URL,
+estrazione del blocco `<properties>` di `notion-fetch`, date espanse), poi lancia **4 sotto-agenti Sonnet in parallelo**, uno per entità.
+Ogni worker legge lo schema del suo data source (`notion-fetch` sul database, solo schema), il mapper attuale in `server/notion/<entità>.ts`
+e scrive: `parse<Entità>Row` (formato rows), `parse<Entità>Page` (formato fetch), `to<Entità>Properties` (formato di scrittura, da schema dei tool), con test su fixture inventate.
+**Fatto quando:** ogni parser restituisce lo stesso tipo di dominio dell'attuale `mapPage`; test verdi.
+
+### T5 — `ClaudeMcpRepository` in sola lettura (Sonnet)
+**File:** `src/lib/repository/mcp.ts`, `src/lib/repository/mcp-client.ts`, `src/lib/repository/index.ts`, `src/config/notion-sources.ts`.
+`mcp-client.ts`: attesa di `claude.use("mcp")` (può essere `null`), wrapper di `callTool` che mappa gli errori per codice (vedi `HANDOFF.md`), retry solo se `retryable` e solo in lettura.
+Lettura via `callTool` dentro le `queryFn` di TanStack Query (niente doppia cache); `invalidate` dopo ogni scrittura (in T8).
+Filtro relazione con **URL completo** della pagina. Paginazione con `next_cursor`. `getDashboard` = query + `computeDashboard` di T2.
+I metodi di scrittura lanciano `NotImplemented` con messaggio chiaro (li fa T8). Stato del connettore esposto alla UI (banner "connettore non disponibile" e freschezza dati).
+**Fatto quando:** test con un client finto; `index.ts` sceglie in base a `import.meta.env.VITE_RUNTIME`.
+
+### T6 — Build artifact (Haiku)
+**File:** `vite.config.ts`, `src/main.tsx`, `package.json` (solo script), `docs/artifact-port/capabilities.json`, `.gitignore`.
+Script `build:artifact` con `--mode artifact` e `outDir: dist-artifact`, `base: './'`. `HashRouter` solo quando `VITE_RUNTIME=artifact` (in locale resta `BrowserRouter`).
+Nessuna chiamata a host esterni oltre ai CDN ammessi. `capabilities.json`:
+`{"mcp":{"servers":[{"server":"Notion","tools":["notion-query-data-sources","notion-fetch"]}]}}` (T8 aggiunge i tool di scrittura).
+**Fatto quando:** le due build passano; `dist-artifact/index.html` usa solo path relativi.
+
+### T7 — Verifica in sola lettura (coordinatore)
+Aggiorna l'artifact di prova (`https://claude.ai/artifact/NAayS4u71CBxZhE8CfEa6V`) con `dist-artifact/`, dichiara le capability, tu apri la pagina e dai il consenso.
+Checklist: dashboard, trade log, filtri per account e date, banner con connettore staccato, freschezza dati.
+**Fatto quando:** checklist passata; problemi trovati diventano task o fix sul branch di T5/T6.
+
+### T8 — Scritture (Sonnet)
+**File:** `src/lib/repository/mcp.ts`, parser `to*Properties` se serve correggerli, `docs/artifact-port/capabilities.json`.
+`createTrade`, `updateTrade`, `closeTrade`, `upsertRoutine`, create/update di account e strumenti via `notion-create-pages` / `notion-update-page`
+(`allow_async: false`). Prima di ogni scrittura nessun retry automatico; dopo, `invalidate` e rilettura.
+Verifica **solo sull'account di test (D2)**: multi-select, round-trip di `PartialCloses` con caratteri speciali, `RiskPercent` secondo D1.
+**Fatto quando:** ogni scrittura provata una volta sull'account di test e riletta uguale.
+
+### T9 — Chiusura (Opus, review in swarm)
+Review del branch di integrazione con 3 revisori in parallelo (correttezza dei parser e delle scritture, sicurezza ed escape, regressioni della versione locale).
+Aggiorna `MAPPING.md` (sezione "Non portabile"), `docs/STATUS.md`, `CLAUDE.md` (nuovo runtime). PR `feat/claude-artifact-runtime` → `main`: il merge lo approvi tu.
+
+---
+
+## Registro
+
+| Data | Evento |
+|---|---|
+| 2026-12-17 | Spike completato (`SPIKE.md`); piano scritto e salvato; branch di integrazione creato. |
