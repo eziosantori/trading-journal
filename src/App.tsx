@@ -18,6 +18,8 @@ import Routine from '@/pages/Routine'
 import Playbook from '@/pages/Playbook'
 import SettingsPage from '@/pages/Settings'
 import ConnectorStatus from '@/components/ConnectorStatus'
+import { useAccounts } from '@/hooks/useDashboard'
+import { useUIStore } from '@/stores/uiStore'
 
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -31,13 +33,18 @@ const navItems = [
 ]
 
 export default function App() {
+  // Same cached query as the Dashboard (no extra Notion call); neutral label until it loads.
+  const { data: accounts } = useAccounts()
+  const activeAccountId = useUIStore((s) => s.activeAccountId)
+  const activeAccountName = accounts?.find((a) => a.id === activeAccountId)?.name ?? 'Account'
+
   return (
     <div className="flex h-screen bg-background text-foreground overflow-hidden">
       {/* Sidebar */}
       <aside className="w-56 flex-shrink-0 border-r bg-card flex flex-col">
         <div className="p-4 border-b">
           <h1 className="font-bold text-lg tracking-tight">Trade Journal</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">FTMO #7489666</p>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate">{activeAccountName}</p>
         </div>
         <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
           {navItems.map(({ to, icon: Icon, label }) => (

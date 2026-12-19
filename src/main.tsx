@@ -16,9 +16,7 @@ if (saved === 'light') {
 }
 
 // Artifact pages are served from a static file path, so only hash routing works there.
-// import.meta.env is not typed in this repo (no vite-env.d.ts yet), hence the cast.
-const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env
-const Router = env.VITE_RUNTIME === 'artifact' ? HashRouter : BrowserRouter
+const Router = import.meta.env.VITE_RUNTIME === 'artifact' ? HashRouter : BrowserRouter
 
 const queryClient = createQueryClient()
 

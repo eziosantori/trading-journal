@@ -47,11 +47,24 @@ Elementi che il runtime artifact non può coprire come il backend, o che il back
   richiederebbe un task pianificato esterno: fuori scope.
 - **Upload screenshot mai implementato.** La proprietà `Screenshots` esiste nello schema previsto
   (`CLAUDE.md`, `docs/NOTION-SCHEMA.md`), ma nel codice non c'è alcuna chiamata di upload né lettura di file.
-  Il connettore non ha un tool di upload verificato: resta fuori dal runtime artifact finché non si verifica un percorso.
-- **Paginazione oltre 100 righe.** Nel backend `listTrades`, `listAccounts`, `listInstruments` e `listRecentRoutines`
+  `uploadTradeImage` nel repository artifact lancia `NotImplementedError`: resta fuori finché non si verifica un percorso.
+- **Paginazione oltre 100 righe (backend locale).** Nel backend `listTrades`, `listAccounts`, `listInstruments` e `listRecentRoutines`
   leggono una sola pagina (Notion ne restituisce al massimo 100) e non seguono `has_more`/`next_cursor`.
   Il problema esiste già in locale: oltre 100 trade le liste sono troncate. Nel runtime artifact la paginazione
   (`next_cursor`, SPIKE) va gestita in T5; per le statistiche va completa, altrimenti i totali sono sbagliati.
+- **Stato delle route portate (runtime artifact, `src/lib/repository/mcp.ts`).** Letture: trade (lista, singolo), account (lista, singolo),
+  strumenti (lista, singolo), dashboard (calcolo nel frontend con `computeDashboard`), routine di oggi e recenti.
+  Scritture: crea, modifica e chiudi trade; salva routine. **Non portate:** `GET /api/rules` (data source registrato,
+  nessun metodo nel repository), creazione e modifica di account e strumenti (`POST/PATCH /api/accounts`, `/api/instruments`:
+  nessuna UI le usa, parser di scrittura presenti ma non collegati), upload immagini.
+- **Download di file.** Nell'artifact i download sono bloccati: il pulsante CSV della lista trade copia negli appunti
+  (`VITE_RUNTIME=artifact`), in locale resta il download. Generazione unica in `src/lib/csv.ts`.
+- **Polling spento.** Dashboard e routine non rileggono ogni 60 secondi nell'artifact: ogni lettura consuma la quota di Notion.
+- **Quota di Notion.** `notion-query-data-sources` (anche `rows`) ha una quota di workspace condivisa con tutte le app
+  collegate (`usage_limit_reached`, riparte dopo circa 25 minuti). Nessun retry; la vista (`view`) non è soggetta.
+- **Routine: cerca-poi-crea non atomico.** `updateRoutine` cerca la pagina del giorno e poi crea o aggiorna:
+  due salvataggi contemporanei possono creare due pagine per lo stesso giorno (già vero nel backend).
+- **Scritture senza retry.** Un timeout o un esito ignoto non si riprova: l'errore chiede di controllare Notion prima di salvare di nuovo.
 - **Endpoint `GET /api/health`** (`server/app.ts`): nessuna chiamata Notion; nel runtime artifact non serve.
 - **Credenziali:** il token `NOTION_TOKEN` resta lato server nel runtime locale. Nel runtime artifact l'accesso è
   quello dell'utente tramite il connettore: nessun segreto nel bundle.
@@ -64,15 +77,13 @@ Le letture via connettore non restituiscono lo stesso formato della REST API. De
 - **`notion-query-data-sources` (rows):** oggetto piatto per riga; date espanse in `date:<Campo>:start` e `:is_datetime`;
   relazioni e multi-select come stringa JSON di array; campi vuoti omessi; `url` sempre presente (l'ID è nell'URL).
   Il parser di riga va fatto per entità (T4).
-- **Testi con escape markdown:** valori come `PartialCloses` arrivano con caratteri escapati (`\[\{…`):
-  vanno de-escapati prima di `JSON.parse`.
+- **Testi con escape markdown** (in `rows` e in `notion-fetch`): valori come `PartialCloses` arrivano con caratteri escapati (`\[\{…`):
+  vanno de-escapati prima di `JSON.parse` (`shared.ts`).
 - **`notion-fetch` su una pagina:** proprietà come JSON dentro `<properties>…</properties>` in un campo `text`;
   relazioni come array veri; a capo come `<br />`. Serve un parser separato per `GET …/:id` (T4).
 - **Filtri relation:** accettano solo l'URL completo della pagina (`https://app.notion.com/p/<id32>`);
   ID nudo o UUID con trattini danno `invalid_filter`. Vale per trades, instruments e il filtro di `GET /api/trades`.
 - **Scritture (`notion-create-pages`, `notion-update-page`):** formato dei valori "SQLite" (date in `date:X:start`
-  + `date:X:is_datetime`, relazioni come array di URL/ID, multi-select da verificare). Il formato va provato in T8
-  con l'account di test (D2).
-- **`RiskPercent`:** scale diverse nei dati (es. 0,0166 e 0,48): da chiarire (D1) prima di T8.
-- **Data sources:** Trades, Journals e Instruments sono verificati in SPIKE; **Rules** e **DailyRoutines** no
-  (`TODO`, da verificare con `notion-fetch` sul database prima di T4/T5).
+  + `date:X:is_datetime`, relazioni come array di URL, multi-select come stringa JSON di array). Verificato in T8 su una pagina di prova.
+- **`RiskPercent`:** decisione D1: 1 = 1%, nessun dato modificato.
+- **Data sources:** Trades, Journals, Instruments e DailyRoutines verificati; **Rules** registrato in `src/config/notion-sources.ts` ma non usato.
