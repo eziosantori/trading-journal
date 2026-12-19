@@ -1,7 +1,7 @@
 # Piano di lavoro: trade-journal come artifact Claude (runtime connettore Notion)
 
 **Branch di integrazione:** `feat/claude-artifact-runtime` (da `main` @ `46ab91e`)
-**Ultimo aggiornamento:** 2026-12-17, ondate 1 e 2 mergiate (T1–T6 + T3b); T7 in corso (artifact aggiornato, in attesa della verifica dell'utente).
+**Ultimo aggiornamento:** 2026-12-19, letture verificate dal vivo e avvisi di errore mergiati (T7); T8 in attesa di D1.
 **Fonti:** `HANDOFF.md` (richiesta originale), `SPIKE.md` (formati verificati sul connettore reale).
 
 ---
@@ -20,7 +20,7 @@ Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ b
 | T3b | Completa T3 nelle pagine + fix errori `tsc`/lint preesistenti | `feat/car-t3b-fixes` | 1 | Sonnet | no | ✅ | #5 · gate tutto verde; `build` OK |
 | T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | ✅ | #7 · TODO(T7): firma `callTool`, codici errore auth, chiave righe del payload |
 | T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | ✅ | #6 · modalità artifact letta da `argv` in `vite.config.ts` |
-| T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | 🔄 | letture verificate dall'utente; T7b (errori di salvataggio visibili) in corso su `feat/car-t7b-save-errors` |
+| T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | ✅ | letture verificate dall'utente; avvisi di errore #8, #9; artifact v`1797677031-18b1` da `352fbc1` |
 | T8 | Scritture in `ClaudeMcpRepository` (create/update/close, routine, account, strumenti) | `feat/car-t8-mcp-writes` | 4 | Sonnet | no | ⏳ | dipende da T7 e da D1, D2 |
 | T9 | Review finale, lista non-portabile, PR verso `main` | `feat/claude-artifact-runtime` | 5 | **Opus** | sì, review | ⏳ | merge su main solo con tuo ok |
 
@@ -169,3 +169,4 @@ Aggiorna `MAPPING.md` (sezione "Non portabile"), `docs/STATUS.md`, `CLAUDE.md` (
 | 2026-12-17 | T7: build `dist-artifact/` (da `8e2a750`) letta per intero (4 agenti Haiku: nessun host esterno, nessun segreto, nessun HTML da dati) e caricata sull'artifact di prova (versione `1797521769-bbe4`); capability Notion già dichiarata e invariata. Aggiunto a mano nella build il meta `claude:search` richiesto dal server: va messo nel sorgente `index.html`. Trovati: numero conto `FTMO #7489666` scritto nel codice della sidebar (`App.tsx`), da togliere prima di condividere; export CSV via download, bloccato nel frame dell'artifact. |
 | 2026-12-19 | T7: l'utente conferma che le letture funzionano dal vivo. Difetto: i salvataggi falliti non mostrano errori (in `Routine.tsx` l'errore non è mai mostrato) → T7b. |
 | 2026-12-19 | Correzione a `SPIKE.md`: anche la modalità `rows` di `notion-query-data-sources` ha una quota, condivisa da tutto il workspace e da tutte le app collegate (`usage_limit_reached`, riparte dopo circa 25 minuti). La modalità `view` funziona anche a quota esaurita. Dashboard e routine rileggono ogni 60 secondi: nell'artifact il polling va tolto. |
+| 2026-12-19 | T7b (#8) e T7c (#9) mergiati: ogni salvataggio fallito mostra un avviso, e chiudere l'avviso non chiude la finestra del trade. Gate: vitest 162/162, `tsc -b` 0, lint 0 errori, due build OK. Provati in Chromium sulla build artifact con connettore finto e dati inventati, non ancora su claude.ai. Artifact aggiornato alla versione `1797677031-18b1`; bundle confrontato con quello già letto per intero: cambiano solo le parti delle due PR. Meta `claude:search` ora nel sorgente `index.html`. |
