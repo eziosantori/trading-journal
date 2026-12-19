@@ -308,7 +308,7 @@ function TradeRow({
         </div>
 
         <div className="self-center text-right font-mono tabular-nums text-xs text-muted-foreground">
-          {trade.riskPercent != null ? `${trade.riskPercent.toFixed(1)}%` : '—'}
+          {trade.riskPercent != null ? `${trade.riskPercent.toFixed(2)}%` : '—'}
         </div>
 
         <div className="self-center text-right font-mono tabular-nums text-xs text-muted-foreground">

@@ -86,12 +86,12 @@ const checkboxValue = (v: boolean) => (v ? '__YES__' : '__NO__')
 
 /**
  * Write properties for notion-create-pages / notion-update-page. Only defined fields are
- * emitted (partial update). `Name` and `Date` are included from `data.date`, so for an
- * update of an existing page pass only the fields you want to change and drop those two.
- * TODO: verify text escaping round-trip on write (rich text is sent as-is).
+ * emitted (partial update). `Name` and `Date` come from `data.date` unless `opts.existing`.
+ * Text is sent as plain strings (verified live in T8 on trades; routine create/update NOT tried live).
  */
-export function toRoutineProperties(data: UpdateRoutine): Raw {
-  const props: Raw = { Name: data.date, ...dateProperties('Date', data.date) }
+export function toRoutineProperties(data: UpdateRoutine, opts: { existing?: boolean } = {}): Raw {
+  // Name/Date only on create: an existing page keeps its own.
+  const props: Raw = opts.existing ? {} : { Name: data.date, ...dateProperties('Date', data.date) }
   if (data.morningReviewDone != null) props.MorningReviewDone = checkboxValue(data.morningReviewDone)
   if (data.eveningJournalDone != null) props.EveningJournalDone = checkboxValue(data.eveningJournalDone)
   if (data.dailyNote != null) props.DailyNote = data.dailyNote

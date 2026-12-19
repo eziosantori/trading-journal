@@ -34,6 +34,10 @@ describe('text', () => {
     expect(fetchText('a<br />b<br/>c')).toBe('a\nb\nc')
     expect(fetchText(undefined)).toBeNull()
   })
+  it('fetchText also removes markdown escapes (single pass)', () => {
+    expect(fetchText('a \\[ \\{ \\* \\_ \\\\ \\< > & \\$<br />b')).toBe('a [ { * _ \\ < > & $\nb')
+    expect(fetchText('\\<br />')).toBe('<br />')
+  })
 })
 
 describe('arrays', () => {

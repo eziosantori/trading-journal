@@ -106,3 +106,17 @@ describe('toTradeProperties', () => {
     expect(toTradeProperties({})).toEqual({})
   })
 })
+
+describe('parseTradePage with markdown-escaped text (verified live in T8)', () => {
+  const special = 'a [ ] { } * _ \\ " < > & $\nnext'
+  const esc = (t: string) => t.replace(/([\\[\]{}*_<$])/g, '\\$1').replace(/\n/g, '<br />')
+  const closes = '[{"date":"2026-01-01","size":1,"exitPrice":2,"pnl":3}]'
+  it('de-escapes notes and PartialCloses so the JSON parses', () => {
+    const props = { Name: 'X', Notes: esc(special), PartialCloses: esc(closes), Mistakes: ['FOMO'], Status: 'Partial' }
+    const t = parseTradePage(`<page url="https://app.notion.com/p/${'a'.repeat(32)}"><properties>${JSON.stringify(props)}</properties></page>`)
+    expect(t.notes).toBe(special)
+    expect(t.partialCloses).toEqual(JSON.parse(closes))
+    expect(t.mistakes).toEqual(['FOMO'])
+  })
+})
+

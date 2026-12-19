@@ -20,7 +20,14 @@ export interface McpLike {
   callTool(server: string, tool: string, input: unknown): Promise<McpCallResult>
 }
 
-export type McpErrorKind = 'unavailable' | 'unauthorized' | 'not_connected' | 'tool_error'
+export type McpErrorKind =
+  | 'unavailable'
+  | 'unauthorized'
+  | 'not_connected'
+  | 'usage_limit'
+  | 'write_unconfirmed'
+  | 'write_unknown'
+  | 'tool_error'
 
 export class McpError extends Error {
   constructor(
@@ -55,6 +62,13 @@ export function mapError(e: unknown): McpError {
   const message = typeof o.message === 'string' ? o.message : 'Errore del connettore'
   const retryable = o.retryable === true
   if (code && AUTH_CODES.has(code)) return new McpError(message, 'unauthorized', false, code)
+  // Workspace-wide quota of notion-query-data-sources (resets after ~25 min): never retry.
+  if (code === 'usage_limit_reached') {
+    return new McpError(
+      'Limite di letture di Notion raggiunto per il workspace: riprova tra circa 25 minuti.',
+      'usage_limit', false, code,
+    )
+  }
   if (code === 'server_not_connected') return new McpError(message, 'not_connected', false, code)
   return new McpError(message, 'tool_error', retryable, code)
 }
@@ -104,6 +118,8 @@ export interface McpClientOptions {
   maxRetries?: number
   /** Delay before a retry (ms). */
   retryDelayMs?: number
+  /** Writes give up waiting after this long and report an unknown outcome. */
+  writeTimeoutMs?: number
 }
 
 async function defaultResolve(): Promise<McpLike | null> {
@@ -131,12 +147,34 @@ export function resultPayload(r: McpCallResult): unknown {
 export interface McpClient {
   /** Read call: retried when `retryable`. */
   read(tool: string, input: unknown): Promise<unknown>
+  /**
+   * Write call: NEVER retried (not even when `retryable`). Throws `write_unknown` when the
+   * outcome may be unknown (timeout, generic failure) and `write_unconfirmed` when the
+   * connector answered with an async task or warnings.
+   */
+  write(tool: string, input: unknown): Promise<unknown>
+}
+
+const CHECK_NOTION = 'Controlla su Notion se il salvataggio è andato a buon fine prima di salvare di nuovo.'
+
+/** Throws when a write result is not a plain success (async task or warnings). */
+export function assertWriteConfirmed(payload: unknown): void {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+  const warnings = p.warnings
+  const isAsync = p.async_task !== undefined || p.type === 'async_task' || p.status === 'async_task'
+  if (isAsync || (Array.isArray(warnings) ? warnings.length > 0 : warnings != null && warnings !== '')) {
+    throw new McpError(
+      `Notion non ha confermato il salvataggio (${isAsync ? 'operazione asincrona' : 'avvisi'}). ${CHECK_NOTION}`,
+      'write_unconfirmed',
+    )
+  }
 }
 
 export function createMcpClient(opts: McpClientOptions = {}): McpClient {
   const resolve = opts.resolve ?? defaultResolve
   const maxRetries = opts.maxRetries ?? 2
   const retryDelayMs = opts.retryDelayMs ?? 500
+  const writeTimeoutMs = opts.writeTimeoutMs ?? 45_000
   let mcpPromise: Promise<McpLike | null> | null = null
 
   const getMcp = async (): Promise<McpLike> => {
@@ -150,7 +188,45 @@ export function createMcpClient(opts: McpClientOptions = {}): McpClient {
     return mcp
   }
 
+  const noteFailure = (err: McpError) => {
+    if (err.kind === 'unauthorized') {
+      setStatus({ state: 'unauthorized' })
+      authLostListeners.forEach((l) => l())
+    } else if (err.kind === 'not_connected') {
+      setStatus({ state: 'unavailable' })
+    }
+  }
+
   return {
+    async write(tool, input) {
+      const mcp = await getMcp() // unavailable → nothing was sent
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const result = await Promise.race([
+          mcp.callTool(NOTION_SERVER, tool, input),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new McpError(`Nessuna risposta da Notion. ${CHECK_NOTION}`, 'write_unknown')),
+              writeTimeoutMs,
+            )
+          }),
+        ])
+        const payload = resultPayload(result)
+        assertWriteConfirmed(payload)
+        setStatus({ state: 'ready', lastFetchedAt: Date.now() })
+        return payload
+      } catch (e) {
+        const err = mapError(e)
+        noteFailure(err)
+        // Definite refusals keep their kind; anything else may have been applied.
+        const definite: McpErrorKind[] = ['unauthorized', 'not_connected', 'unavailable', 'usage_limit', 'write_unconfirmed', 'write_unknown']
+        if (definite.includes(err.kind)) throw err
+        throw new McpError(`${err.message} ${CHECK_NOTION}`, 'write_unknown', false, err.code)
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+
     async read(tool, input) {
       let attempt = 0
       for (;;) {
@@ -161,12 +237,7 @@ export function createMcpClient(opts: McpClientOptions = {}): McpClient {
           return resultPayload(result)
         } catch (e) {
           const err = mapError(e)
-          if (err.kind === 'unauthorized') {
-            setStatus({ state: 'unauthorized' })
-            authLostListeners.forEach((l) => l())
-          } else if (err.kind === 'not_connected') {
-            setStatus({ state: 'unavailable' })
-          }
+          noteFailure(err)
           if (err.retryable && attempt < maxRetries) {
             attempt++
             await new Promise((r) => setTimeout(r, retryDelayMs))

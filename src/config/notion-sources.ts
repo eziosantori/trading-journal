@@ -9,6 +9,8 @@ export const NOTION_SERVER = 'Notion'
 export const TOOLS = {
   query: 'notion-query-data-sources',
   fetch: 'notion-fetch',
+  create: 'notion-create-pages',
+  update: 'notion-update-page',
 } as const
 
 export const SOURCES = {

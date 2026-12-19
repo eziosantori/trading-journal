@@ -9,7 +9,8 @@ export function useTodayRoutine() {
   return useQuery({
     queryKey: ['routine', 'today', accountId],
     queryFn: () => repository.getTodayRoutine(accountId ?? undefined),
-    refetchInterval: 60 * 1000,
+    // The artifact runtime shares a workspace-wide read quota: no polling there.
+    refetchInterval: import.meta.env.VITE_RUNTIME === 'artifact' ? false : 60 * 1000,
   })
 }
 

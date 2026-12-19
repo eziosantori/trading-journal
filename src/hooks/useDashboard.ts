@@ -16,6 +16,7 @@ export function useDashboardStats() {
     queryKey: ['dashboard', accountId],
     queryFn: () => repository.getDashboard(accountId!),
     enabled: !!accountId,
-    refetchInterval: 60 * 1000,
+    // The artifact runtime shares a workspace-wide read quota: no polling there.
+    refetchInterval: import.meta.env.VITE_RUNTIME === 'artifact' ? false : 60 * 1000,
   })
 }
