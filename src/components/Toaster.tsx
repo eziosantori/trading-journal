@@ -34,7 +34,7 @@ function ToastItem({ toast }: { toast: Toast }) {
 export default function Toaster() {
   const toasts = useToastStore((s) => s.toasts)
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div data-toaster className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} />
       ))}
