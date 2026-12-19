@@ -1,7 +1,7 @@
 # Piano di lavoro: trade-journal come artifact Claude (runtime connettore Notion)
 
 **Branch di integrazione:** `feat/claude-artifact-runtime` (da `main` @ `46ab91e`)
-**Ultimo aggiornamento:** 2026-12-19, letture verificate dal vivo e avvisi di errore mergiati (T7); T8 in attesa di D1.
+**Ultimo aggiornamento:** 2026-12-19, letture verificate dal vivo e avvisi di errore mergiati (T7); D1 decisa; T8 (scritture) in corso.
 **Fonti:** `HANDOFF.md` (richiesta originale), `SPIKE.md` (formati verificati sul connettore reale).
 
 ---
@@ -21,14 +21,14 @@ Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ b
 | T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | ✅ | #7 · TODO(T7): firma `callTool`, codici errore auth, chiave righe del payload |
 | T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | ✅ | #6 · modalità artifact letta da `argv` in `vite.config.ts` |
 | T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | ✅ | letture verificate dall'utente; avvisi di errore #8, #9; artifact v`1797677031-18b1` da `352fbc1` |
-| T8 | Scritture in `ClaudeMcpRepository` (create/update/close, routine, account, strumenti) | `feat/car-t8-mcp-writes` | 4 | Sonnet | no | ⏳ | dipende da T7 e da D1, D2 |
+| T8 | Scritture in `ClaudeMcpRepository` (create/update/close, routine, account, strumenti) | `feat/car-t8-mcp-writes` | 4 | Sonnet | no | 🔄 | in corso; account e strumenti esclusi: nessuna UI né metodo del repository li scrive |
 | T9 | Review finale, lista non-portabile, PR verso `main` | `feat/claude-artifact-runtime` | 5 | **Opus** | sì, review | ⏳ | merge su main solo con tuo ok |
 
 ### Decisioni aperte (le prendi tu)
 
 | ID | Domanda | Blocca | Stato |
 |---|---|---|---|
-| D1 | `RiskPercent`: i dati sono coerenti, sempre in punti percentuali (1 = 1%), verificato con `RiskAmount` / saldo del conto. Il formato della colonna in Notion è invece `percent` (1 = 100%). Proposta: tenere la scala, nessuna correzione ai dati, colonna in formato Numero | T8 | ⏳ proposta da confermare |
+| D1 | `RiskPercent`: i dati sono coerenti, sempre in punti percentuali (1 = 1%), verificato con `RiskAmount` / saldo del conto. Il formato della colonna in Notion è invece `percent` (1 = 100%). Deciso dall'utente: si tiene la scala, nessuna correzione ai dati; colonna portata in formato Numero | T8 | ✅ 2026-12-19 |
 | D2 | Account su cui provare le scritture | T8 | ✅ deciso dall'utente (2026-12-19): account `FTMO` esistente |
 | D3 | Dopo il merge: il backend resta (due build) o si spegne? Proposta: resta almeno 4 settimane | T9 | ⏳ proposta: resta |
 
@@ -170,3 +170,4 @@ Aggiorna `MAPPING.md` (sezione "Non portabile"), `docs/STATUS.md`, `CLAUDE.md` (
 | 2026-12-19 | T7: l'utente conferma che le letture funzionano dal vivo. Difetto: i salvataggi falliti non mostrano errori (in `Routine.tsx` l'errore non è mai mostrato) → T7b. |
 | 2026-12-19 | Correzione a `SPIKE.md`: anche la modalità `rows` di `notion-query-data-sources` ha una quota, condivisa da tutto il workspace e da tutte le app collegate (`usage_limit_reached`, riparte dopo circa 25 minuti). La modalità `view` funziona anche a quota esaurita. Dashboard e routine rileggono ogni 60 secondi: nell'artifact il polling va tolto. |
 | 2026-12-19 | T7b (#8) e T7c (#9) mergiati: ogni salvataggio fallito mostra un avviso, e chiudere l'avviso non chiude la finestra del trade. Gate: vitest 162/162, `tsc -b` 0, lint 0 errori, due build OK. Provati in Chromium sulla build artifact con connettore finto e dati inventati, non ancora su claude.ai. Artifact aggiornato alla versione `1797677031-18b1`; bundle confrontato con quello già letto per intero: cambiano solo le parti delle due PR. Meta `claude:search` ora nel sorgente `index.html`. |
+| 2026-12-19 | D1 decisa: 1 = 1%. In Notion il formato della colonna `RiskPercent` (Trades) è passato da `percent` a `number`; nessun valore modificato. T8 avviato. |
