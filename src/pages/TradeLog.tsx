@@ -241,10 +241,6 @@ function CloseModal({
                 ? 'Chiudi trade ✓'
                 : 'Chiudi parzialmente →'}
           </button>
-
-          {mutation.isError && (
-            <p className="text-xs text-red-400">{(mutation.error as Error).message}</p>
-          )}
         </div>
       </DialogContent>
     </Dialog>
