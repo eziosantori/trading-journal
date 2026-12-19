@@ -13,6 +13,14 @@ interface Q {
     filter?: { filters: { property: string; operator: string; value: { value: unknown } }[] }
   }
 }
+interface W {
+  page_id?: string
+  command?: string
+  allow_async?: boolean
+  parent?: unknown
+  pages: { properties: Record<string, unknown> }[]
+  properties: Record<string, unknown>
+}
 const url = (id: string) => `https://app.notion.com/p/${id}`
 
 const tradeRow = (n: number) => ({
@@ -21,9 +29,13 @@ const tradeRow = (n: number) => ({
   'date:OpenDate:start': '2026-01-05',
 })
 
-function clientWith(handler: (tool: string, input: Q) => unknown) {
+function clientWith(
+  handler: (tool: string, input: Q) => unknown,
+  writeHandler: (tool: string, input: unknown) => unknown = () => ({}),
+) {
   const read = vi.fn(async (tool: string, input: unknown) => handler(tool, input as Q))
-  return { client: { read } as McpClient, read }
+  const write = vi.fn(async (tool: string, input: unknown) => writeHandler(tool, input))
+  return { client: { read, write } as McpClient, read, write }
 }
 
 describe('mcp repository', () => {
@@ -86,10 +98,108 @@ describe('mcp repository', () => {
     ])
   })
 
-  it('methods work unbound and writes throw NotImplemented', async () => {
+  it('methods work unbound; image upload is not implemented', async () => {
     const { client } = clientWith(() => ({ results: [] }))
-    const { createTrade, getAccounts } = createMcpRepository(client)
-    await expect(createTrade({} as never)).rejects.toBeInstanceOf(NotImplementedError)
+    const { uploadTradeImage, getAccounts } = createMcpRepository(client)
+    await expect(uploadTradeImage('x', {} as File)).rejects.toBeInstanceOf(NotImplementedError)
     await expect(getAccounts()).resolves.toEqual([])
+  })
+
+  describe('writes', () => {
+    const page = (props: string) => `<page url="${url(ID_T)}"><properties>${props}</properties></page>`
+    const create = {
+      direction: 'Long', entryPrice: 100, sl: 90, size: 1, riskPercent: 0.5, riskAmount: 50,
+      status: 'Open', setupType: 'Breakout', timeframe: '1h', mistakes: ['FOMO', 'Overtrading'],
+      preTradeNote: 'a [b] {c} *d* _e_ \\ "f" <g> & $h\nnext', tags: [],
+      openDate: '2026-01-01T09:05:00.000Z', accountId: ID_A, instrumentId: ID_T,
+    } as const
+
+    it('createTrade: name from symbol + UTC date, data source parent, allow_async false, re-read', async () => {
+      const { client, write, read } = clientWith(
+        (tool) => (tool === TOOLS.fetch ? page('{"Name":"IDX 260101-0905","Size":1}') : {}),
+        () => ({ pages: [{ id: ID_T, url: url(ID_T) }] }),
+      )
+      const t = await createMcpRepository(client).createTrade(create as never)
+      const [tool, input] = write.mock.calls[0] as [string, W]
+      expect(tool).toBe(TOOLS.create)
+      expect(input.allow_async).toBe(false)
+      expect(input.parent).toEqual({ type: 'data_source_id', data_source_id: SOURCES.trades.replace('collection://', '') })
+      const props = input.pages[0].properties
+      expect(props.Mistakes).toBe('["FOMO","Overtrading"]')
+      expect(props['date:OpenDate:is_datetime']).toBe(1)
+      expect(props.JournalId).toEqual([url(ID_A)])
+      expect(props.Tags).toBeUndefined()
+      expect(props.Name).toMatch(/ 260101-0905$/)
+      expect(t.id).toBe(ID_T)
+      expect(read).toHaveBeenCalledWith(TOOLS.fetch, { id: url(ID_T) })
+    })
+
+    it('updateTrade sends only the rule-matching fields as update_properties', async () => {
+      const { client, write } = clientWith(() => page('{"Name":"x"}'))
+      await createMcpRepository(client).updateTrade(ID_T, { pnl: 0, notes: '', mistakes: [] })
+      const [tool, input] = write.mock.calls[0] as [string, W]
+      expect(tool).toBe(TOOLS.update)
+      expect(input).toMatchObject({ page_id: ID_T, command: 'update_properties', allow_async: false })
+      expect(input.properties).toEqual({ PnL: 0, Mistakes: '[]' })
+    })
+
+    it('closeTrade: partial keeps Status Partial; final sets Closed + CloseDate now', async () => {
+      const { client, write } = clientWith(() => page('{"Name":"x"}'))
+      const repo = createMcpRepository(client)
+      const pc = [{ exitPrice: 1, size: 1, pnl: 2, date: '2026-01-01', note: 'q "x" \\ []' }]
+      await repo.closeTrade(ID_T, { exitPrice: 1, size: 1, pnl: 2, isFinalClose: false, partialCloses: pc as never })
+      const partial = (write.mock.calls[0][1] as W).properties
+      expect(partial.Status).toBe('Partial')
+      expect(JSON.parse(String(partial.PartialCloses))).toEqual(pc)
+      expect(partial.PnL).toBeUndefined()
+      await repo.closeTrade(ID_T, { exitPrice: 1, size: 1, pnl: 2, isFinalClose: true, partialCloses: pc as never })
+      const final = (write.mock.calls[1][1] as W).properties
+      expect(final).toMatchObject({ Status: 'Closed', PnL: 2, ExitPrice: 1, 'date:CloseDate:is_datetime': 1 })
+    })
+
+    it('a failed re-read after a successful write is not a failed save', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { client } = clientWith(() => { throw new Error('read failed') })
+      const t = await createMcpRepository(client).updateTrade(ID_T, { pnl: 5 })
+      expect(t).toMatchObject({ id: ID_T, pnl: 5 })
+      warn.mockRestore()
+    })
+
+    it('a failed write propagates (no re-read)', async () => {
+      const { client, read } = clientWith(() => ({}), () => { throw new Error('nope') })
+      await expect(createMcpRepository(client).updateTrade(ID_T, { pnl: 5 })).rejects.toThrow('nope')
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    const routineRow = (done: boolean) => ({
+      url: url(ID_T), Name: '2026-01-05', 'date:Date:start': '2026-01-05', MorningReviewDone: done ? '__YES__' : '__NO__',
+    })
+
+    it('routine create: Name+Date and MorningReviewTime on first morning check', async () => {
+      const { client, write } = clientWith(
+        (tool) => (tool === TOOLS.fetch ? page('{"Name":"2026-01-05"}') : { results: [] }),
+        () => ({ pages: [{ url: url(ID_T) }] }),
+      )
+      await createMcpRepository(client).updateRoutine({ date: '2026-01-05', morningReviewDone: true })
+      const props = (write.mock.calls[0][1] as W).pages[0].properties
+      expect(props).toMatchObject({ Name: '2026-01-05', 'date:Date:start': '2026-01-05', MorningReviewDone: '__YES__' })
+      expect(String(props.MorningReviewTime)).toMatch(/^\d\d:\d\d$/)
+    })
+
+    it('routine update: no Name/Date, time only on false→true', async () => {
+      const mk = (done: boolean) => clientWith(
+        (tool) => (tool === TOOLS.fetch ? page('{"Name":"2026-01-05"}') : { results: [routineRow(done)] }),
+      )
+      const a = mk(false)
+      await createMcpRepository(a.client).updateRoutine({ date: '2026-01-05', morningReviewDone: true, dailyNote: 'n' })
+      const pa = (a.write.mock.calls[0][1] as W)
+      expect(pa.page_id).toBe(ID_T)
+      expect(pa.properties.Name).toBeUndefined()
+      expect(pa.properties['date:Date:start']).toBeUndefined()
+      expect(pa.properties.MorningReviewTime).toBeDefined()
+      const b = mk(true)
+      await createMcpRepository(b.client).updateRoutine({ date: '2026-01-05', morningReviewDone: true })
+      expect((b.write.mock.calls[0][1] as W).properties.MorningReviewTime).toBeUndefined()
+    })
   })
 })

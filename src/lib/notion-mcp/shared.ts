@@ -29,6 +29,8 @@ export function pageUrl(id: string): string {
   return `https://app.notion.com/p/${compact}`
 }
 
+const MD_ESCAPE_OR_BR = /\\([\\`*_{}[\]()<>#+\-.!|~"'$%&,/:;=?@^])|<br\s*\/?>/gi
+
 /** Removes markdown backslash-escapes (`\[` → `[`). A backslash before a non-punctuation char is kept. */
 export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([\\`*_{}[\]()<>#+\-.!|~"'$%&,/:;=?@^])/g, '$1')
@@ -41,10 +43,14 @@ export function rowText(v: unknown): string | null {
   return s === '' ? null : s
 }
 
-/** fetch-mode text: `<br />` → newline. No markdown escaping in this format. */
+/**
+ * fetch-mode text: `<br />` → newline, and markdown backslash-escapes removed (verified live
+ * in T8: `\\[ \\< \\$` etc. come back escaped, like rows mode). Single pass, so an escaped
+ * literal `\\<br />` stays text.
+ */
 export function fetchText(v: unknown): string | null {
   if (typeof v !== 'string') return null
-  const s = v.replace(/<br\s*\/?>/gi, '\n')
+  const s = v.replace(MD_ESCAPE_OR_BR, (m, ch: string | undefined) => (ch !== undefined ? ch : '\n'))
   return s === '' ? null : s
 }
 

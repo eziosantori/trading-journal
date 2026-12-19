@@ -1,1 +1,1 @@
-{"mcp":{"servers":[{"server":"Notion","tools":["notion-query-data-sources","notion-fetch"]}]}}
+{"mcp":{"servers":[{"server":"Notion","tools":["notion-query-data-sources","notion-fetch","notion-create-pages","notion-update-page"]}]}}

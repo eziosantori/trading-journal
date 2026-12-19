@@ -3,7 +3,7 @@
  * Mirrors `mapPage` in server/notion/trades.ts: same defaults, same null handling.
  * Pure functions, no I/O; Notion values are data, never markup.
  */
-import type { Trade, PartialClose, SetupType, SetupGrade, Timeframe, Emotion, Mistake, TradeStatus, TradeDirection } from '../schema'
+import type { Trade, CreateTrade, UpdateTrade, CloseTradeRequest, PartialClose, SetupType, SetupGrade, Timeframe, Emotion, Mistake, TradeStatus, TradeDirection } from '../schema'
 import {
   type Raw,
   rowText,
@@ -120,13 +120,13 @@ export function toTradeProperties(data: TradeWriteData): Raw {
   set('Sentiment', data.emotion)
   set('ChecklistScore', data.checklistScore)
 
-  // TODO: verify text round-trip escaping on write (markdown escapes, PartialCloses JSON)
+  // Verified live (T8): plain strings are accepted as-is; Notion stores them and returns them markdown-escaped on read (handled by fetchText/rowText).
   set('PreTradeNote', data.preTradeNote)
   set('LessonLearned', data.lessonLearned)
   set('Notes', data.notes)
   if (data.partialCloses !== undefined) out.PartialCloses = JSON.stringify(data.partialCloses)
 
-  // TODO: verify multi-select write format (best guess: JSON-string array)
+  // Multi-select: JSON-string array (per the data source's SQLite schema; verified live in T8).
   if (data.mistakes !== undefined) out.Mistakes = JSON.stringify(data.mistakes)
   if (data.tags !== undefined) out.Tags = JSON.stringify(data.tags)
 
@@ -137,4 +137,84 @@ export function toTradeProperties(data: TradeWriteData): Raw {
   if (data.instrumentId !== undefined) out.InstrumentId = data.instrumentId ? [pageUrl(data.instrumentId)] : []
 
   return out
+}
+
+/** Trade name like the REST backend: `SYMBOL yymmdd-hhmm` in UTC (symbol falls back to "Trade"). */
+export function formatTradeName(symbol: string, openDate: string): string {
+  const d = new Date(openDate)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const yy = String(d.getUTCFullYear()).slice(-2)
+  return `${symbol} ${yy}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}-${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}`
+}
+
+/** Create payload → write data, with the same field rules as `createTrade` in server/notion/trades.ts. */
+export function createTradeData(data: CreateTrade, symbol: string): TradeWriteData {
+  const w: TradeWriteData = {
+    name: formatTradeName(symbol, data.openDate),
+    direction: data.direction,
+    entryPrice: data.entryPrice,
+    size: data.size,
+    status: data.status ?? 'Open',
+    openDate: data.openDate,
+    riskPercent: data.riskPercent,
+    riskAmount: data.riskAmount,
+    preTradeNote: data.preTradeNote,
+    setupType: data.setupType,
+    timeframe: data.timeframe ?? '1h',
+    accountId: data.accountId,
+    instrumentId: data.instrumentId,
+  }
+  if (data.sl != null) w.sl = data.sl
+  if (data.tp != null) w.tp = data.tp
+  if (data.rrRatio != null) w.rrRatio = data.rrRatio
+  if (data.leverage != null) w.leverage = data.leverage
+  if (data.atr14 != null) w.atr14 = data.atr14
+  if (data.spread != null) w.spread = data.spread
+  if (data.emotion) w.emotion = data.emotion
+  if (data.mistakes?.length) w.mistakes = data.mistakes
+  if (data.tags?.length) w.tags = data.tags
+  if (data.checklistScore != null) w.checklistScore = data.checklistScore
+  if (data.setupGrade) w.setupGrade = data.setupGrade
+  if (data.notes) w.notes = data.notes
+  return w
+}
+
+/** Update payload → write data, same rules as `updateTrade` in server/notion/trades.ts. */
+export function updateTradeData(data: UpdateTrade): TradeWriteData {
+  const w: TradeWriteData = {}
+  if (data.exitPrice != null) w.exitPrice = data.exitPrice
+  if (data.pnl != null) w.pnl = data.pnl
+  if (data.status) w.status = data.status
+  if (data.closeDate) w.closeDate = data.closeDate
+  if (data.lessonLearned != null) w.lessonLearned = data.lessonLearned
+  if (data.mistakes) w.mistakes = data.mistakes
+  if (data.notes) w.notes = data.notes
+  return w
+}
+
+/** Close payload → write data; `now` is the final-close timestamp (ISO), as the server did. */
+export function closeTradeData(data: CloseTradeRequest, now: string): TradeWriteData {
+  const w: TradeWriteData = { partialCloses: data.partialCloses }
+  if (data.isFinalClose) {
+    w.status = 'Closed'
+    w.pnl = data.pnl
+    w.exitPrice = data.exitPrice
+    w.closeDate = now
+  } else {
+    w.status = 'Partial'
+  }
+  return w
+}
+
+/** Trade built from what was sent, for when the write succeeded but the re-read failed. */
+export function optimisticTrade(id: string, w: TradeWriteData): Trade {
+  const base: Trade = {
+    id, name: '', direction: 'Long', entryPrice: 0, exitPrice: null, sl: null, tp: null, size: 0,
+    pnl: null, riskPercent: null, riskAmount: null, rrRatio: null, leverage: null, atr14: null,
+    spread: null, status: 'Open', setupType: null, setupGrade: null, timeframe: '1h', emotion: null,
+    mistakes: [], preTradeNote: null, lessonLearned: null, notes: null, checklistScore: null,
+    tags: [], openDate: null, closeDate: null, accountId: null, instrumentId: null, partialCloses: [],
+  }
+  const defined = Object.fromEntries(Object.entries(w).filter(([, v]) => v !== undefined))
+  return { ...base, ...defined } as Trade
 }
