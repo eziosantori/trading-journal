@@ -63,6 +63,8 @@ Elementi che il runtime artifact non può coprire come il backend, o che il back
 - **Quota di Notion.** `notion-query-data-sources` (anche `rows`) ha una quota di workspace condivisa con tutte le app
   collegate (`usage_limit_reached`, riparte dopo circa 25 minuti). Nessun retry; la vista (`view`) non è soggetta.
 - **Routine: cerca-poi-crea non atomico.** `updateRoutine` cerca la pagina del giorno e poi crea o aggiorna:
+  nella stessa scheda i salvataggi dello stesso giorno sono messi in coda (uno alla volta; dopo un esito ignoto quelli in coda non partono)
+  e l'id della pagina appena creata è ricordato, quindi non nascono doppioni. Resta il rischio tra schede o dispositivi diversi:
   due salvataggi contemporanei possono creare due pagine per lo stesso giorno (già vero nel backend).
 - **Scritture senza retry.** Un timeout o un esito ignoto non si riprova: l'errore chiede di controllare Notion prima di salvare di nuovo.
 - **Endpoint `GET /api/health`** (`server/app.ts`): nessuna chiamata Notion; nel runtime artifact non serve.

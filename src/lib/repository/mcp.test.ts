@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
-import { createMcpRepository } from './mcp'
-import { NotImplementedError, type McpClient } from './mcp-client'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createMcpRepository, resetRoutineState } from './mcp'
+import { NotImplementedError, McpError, type McpClient } from './mcp-client'
 import { SOURCES, TOOLS } from '@/config/notion-sources'
 
 const ID_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -37,6 +37,8 @@ function clientWith(
   const write = vi.fn(async (tool: string, input: unknown) => writeHandler(tool, input))
   return { client: { read, write } as McpClient, read, write }
 }
+
+beforeEach(() => resetRoutineState())
 
 describe('mcp repository', () => {
   it('paginates trades through next_cursor and filters by full relation URL', async () => {
@@ -195,18 +197,80 @@ describe('mcp repository', () => {
       await expect(createMcpRepository(again.client).createTrade(create as never)).resolves.toBeDefined()
     })
 
-    it('a routine save for the same day is refused while one is in flight', async () => {
-      let release!: (v: unknown) => void
-      const slow = clientWith(
-        (tool) => (tool === TOOLS.fetch ? page('{"Name":"2026-01-05"}') : { results: [] }),
-        () => new Promise((r) => { release = r }),
-      )
-      const first = createMcpRepository(slow.client).updateRoutine({ date: '2026-01-05', dailyNote: 'a' })
-      await vi.waitFor(() => expect(slow.write).toHaveBeenCalledTimes(1))
-      await expect(createMcpRepository(clientWith(() => ({ results: [] })).client).updateRoutine({ date: '2026-01-05', dailyNote: 'b' }))
-        .rejects.toMatchObject({ kind: 'duplicate' })
-      release({ pages: [{ id: ID_T }] })
-      await first
+    describe('routine saves of the same day are queued', () => {
+      const day = '2026-01-05'
+      const rd = (tool: string) => (tool === TOOLS.fetch ? page('{"Name":"2026-01-05"}') : { results: [] })
+
+      it('a second save waits for the first and both land (different fields)', async () => {
+        const gates: ((v: unknown) => void)[] = []
+        const slow = clientWith(rd, () => new Promise((r) => { gates.push(r) }))
+        const repo = createMcpRepository(slow.client)
+        const first = repo.updateRoutine({ date: day, marketBias: 'Bullish' as never })
+        const second = createMcpRepository(clientWith(rd).client).updateRoutine({ date: day, emotionAvg: 'Calm' as never })
+        await vi.waitFor(() => expect(slow.write).toHaveBeenCalledTimes(1))
+        gates[0]({ pages: [{ id: ID_T }] })
+        await first
+        await expect(second).resolves.toBeDefined()
+      })
+
+      it('queued saves run in order, each after the previous one ended', async () => {
+        const order: string[] = []
+        let release!: (v: unknown) => void
+        const c = clientWith(rd, (_t, input) => {
+          order.push(/"([12])"/.exec(JSON.stringify(input))?.[1] ?? 'x')
+          return order.length === 1 ? new Promise((r) => { release = r }) : { pages: [{ id: ID_T }] }
+        })
+        const repo = createMcpRepository(c.client)
+        const p1 = repo.updateRoutine({ date: day, dailyNote: '1' })
+        const p2 = repo.updateRoutine({ date: day, dailyNote: '2' })
+        await vi.waitFor(() => expect(order).toEqual(['1']))
+        await new Promise((r) => setTimeout(r, 20))
+        expect(order).toEqual(['1']) // the second has not even started
+        release({ pages: [{ id: ID_T }] })
+        await Promise.all([p1, p2])
+        expect(order).toEqual(['1', '2'])
+      })
+
+      it('after an unknown outcome the queued saves do NOT start; a new click afterwards can', async () => {
+        let n = 0
+        const c = clientWith(rd, () => {
+          n++
+          if (n === 1) return new Promise((_r, rej) => setTimeout(() => rej(new McpError('?', 'write_unknown')), 10))
+          return { pages: [{ id: ID_T }] }
+        })
+        const repo = createMcpRepository(c.client)
+        const p1 = repo.updateRoutine({ date: day, marketBias: 'Bullish' as never })
+        const p2 = repo.updateRoutine({ date: day, emotionAvg: 'Calm' as never })
+        await expect(p1).rejects.toMatchObject({ kind: 'write_unknown' })
+        await expect(p2).rejects.toMatchObject({ kind: 'write_unknown', message: expect.stringContaining('NON è stata salvata') })
+        expect(c.write).toHaveBeenCalledTimes(1)
+        await expect(repo.updateRoutine({ date: day, emotionAvg: 'Calm' as never })).resolves.toBeDefined()
+        expect(c.write).toHaveBeenCalledTimes(2)
+      })
+
+      it('after a certain refusal the queue goes on', async () => {
+        let n = 0
+        const c = clientWith(rd, () => {
+          n++
+          if (n === 1) throw new McpError('no', 'refused')
+          return { pages: [{ id: ID_T }] }
+        })
+        const repo = createMcpRepository(c.client)
+        const p1 = repo.updateRoutine({ date: day, marketBias: 'Bullish' as never })
+        const p2 = repo.updateRoutine({ date: day, emotionAvg: 'Calm' as never })
+        await expect(p1).rejects.toMatchObject({ kind: 'refused' })
+        await expect(p2).resolves.toBeDefined()
+      })
+
+      it('a page just created but not yet visible to the rows query is updated, not created twice', async () => {
+        const c = clientWith(rd, () => ({ pages: [{ id: ID_T }] }))
+        const repo = createMcpRepository(c.client)
+        await repo.updateRoutine({ date: day, marketBias: 'Bullish' as never })
+        await repo.updateRoutine({ date: day, emotionAvg: 'Calm' as never }) // query still returns no rows
+        expect((c.write.mock.calls[0][0])).toBe(TOOLS.create)
+        expect(c.write.mock.calls[1][0]).toBe(TOOLS.update)
+        expect((c.write.mock.calls[1][1] as W).page_id).toBe(ID_T)
+      })
     })
 
     it('a failed write propagates (no re-read)', async () => {

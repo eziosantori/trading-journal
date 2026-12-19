@@ -43,6 +43,48 @@ async function guardCreate<T>(key: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Routine saves of the same day run one after the other (module level): two quick clicks on
+ * different fields must both land, each doing its own find-then-write after the previous ended.
+ * If a save ends with an UNKNOWN outcome the ones already queued behind it do not start (they
+ * could duplicate the page); after a certain refusal the queue goes on.
+ */
+type RoutineOutcome = 'ok' | 'unknown' | 'refused'
+const routineTail = new Map<string, Promise<RoutineOutcome>>()
+/** Page of the day created/updated by this session: the rows query may not see a fresh page yet. */
+const routineKnown = new Map<string, DailyRoutine>()
+
+/** Test helper. */
+export function resetRoutineState(): void {
+  routineTail.clear()
+  routineKnown.clear()
+}
+
+const isUnknownOutcome = (e: unknown) =>
+  e instanceof McpError && (e.kind === 'write_unknown' || e.kind === 'write_unconfirmed')
+
+function queueRoutine<T>(day: string, fn: () => Promise<T>): Promise<T> {
+  const prev = routineTail.get(day)
+  const run = (async () => {
+    if (prev && (await prev) === 'unknown') {
+      throw new McpError(
+        'Il salvataggio precedente ha avuto esito incerto: questa modifica NON è stata salvata. Controlla su Notion, poi riprova.',
+        'write_unknown',
+      )
+    }
+    return fn()
+  })()
+  const outcome: Promise<RoutineOutcome> = run.then(
+    () => 'ok' as const,
+    (e) => (isUnknownOutcome(e) ? ('unknown' as const) : ('refused' as const)),
+  )
+  routineTail.set(day, outcome)
+  void outcome.then(() => {
+    if (routineTail.get(day) === outcome) routineTail.delete(day)
+  })
+  return run
+}
+
 const PAGE_LIMIT = 100
 const MAX_PAGES = 50 // safety stop against a cursor loop
 
@@ -221,14 +263,14 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
     },
 
     getTodayRoutine,
-    updateRoutine: (data) => guardCreate(`routine:${data.date}`, async () => {
+    updateRoutine: (data) => queueRoutine(data.date, async () => {
       // Find + write is not atomic (see MAPPING.md): two concurrent saves could create two pages.
       const rows = await queryRows({
         source: SOURCES.dailyRoutines,
         filters: [dateFilter('Date', 'date_is_on_or_after', data.date), dateFilter('Date', 'date_is_on_or_before', data.date)],
         max: 1,
       })
-      const existing = rows[0] ? parseRoutineRow(rows[0]) : null
+      const existing = rows[0] ? parseRoutineRow(rows[0]) : (routineKnown.get(data.date) ?? null)
       const props = toRoutineProperties(data, { existing: !!existing })
       // Review time only when morning review flips false → true (local HH:mm), as the server did.
       if (data.morningReviewDone && !existing?.morningReviewDone) {
@@ -255,7 +297,9 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
         await client.write(TOOLS.update, {
           page_id: existing.id, command: 'update_properties', properties: props, allow_async: false,
         })
-        return reread(existing.id, parseRoutinePage, () => fallback(existing.id))
+        const updated = await reread(existing.id, parseRoutinePage, () => fallback(existing.id))
+        routineKnown.set(data.date, updated)
+        return updated
       }
       const payload = await client.write(TOOLS.create, {
         parent: { type: 'data_source_id', data_source_id: SOURCES.dailyRoutines.replace('collection://', '') },
@@ -264,7 +308,9 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
       })
       const id = createdId(payload)
       if (!id) throw new McpError('Routine creata, ma Notion non ha restituito il suo id. Controlla su Notion prima di salvare di nuovo.', 'write_unknown')
-      return reread(id, parseRoutinePage, () => fallback(id))
+      const created = await reread(id, parseRoutinePage, () => fallback(id))
+      routineKnown.set(data.date, created)
+      return created
     }),
     getRecentRoutines,
   }

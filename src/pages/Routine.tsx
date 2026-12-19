@@ -215,6 +215,7 @@ export default function Routine() {
                     type="button"
                     data-on={routine?.marketBias === b.value}
                     onClick={() => setBias(b.value)}
+                    disabled={update.isPending}
                     className={cn(
                       'px-3 py-2 rounded-md text-sm font-medium border border-input text-muted-foreground transition-colors hover:bg-accent',
                       b.cls,
@@ -258,6 +259,7 @@ export default function Routine() {
                   key={e}
                   type="button"
                   onClick={() => setEmotion(e)}
+                  disabled={update.isPending}
                   className={cn(
                     'px-3 py-1.5 rounded-md text-sm border transition-colors',
                     routine?.emotionAvg === e
