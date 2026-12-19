@@ -12,6 +12,9 @@ describe('ids', () => {
     expect(idFromUrl(`https://app.notion.com/p/${ID}`)).toBe(ID)
     expect(idFromUrl('https://www.notion.so/x/01234567-89ab-cdef-0123-456789abcdef')).toBe(ID)
     expect(idFromUrl('nope')).toBeNull()
+    // a title in front of the id, even one that looks like hex: the id is the LAST 32 hex chars
+    expect(idFromUrl(`https://www.notion.so/ws/dead-beef-dead-beef-dead-beef-dead-beef-${ID}?pvs=4#x`)).toBe(ID)
+    expect(idFromUrl(`https://www.notion.so/Trade-${ID}/`)).toBe(ID)
     expect(idFromUrl(undefined)).toBeNull()
   })
   it('builds page url', () => {

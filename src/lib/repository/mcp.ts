@@ -8,7 +8,7 @@
  */
 import { SOURCES, TOOLS } from '@/config/notion-sources'
 import { computeStreak, DAILY_TRADE_LIMIT } from '../routine'
-import { computeDashboard, localDateString } from '../stats'
+import { computeDashboard, dayQueryRange, localDateString, tradesOnDay } from '../stats'
 import { idFromUrl, pageUrl, type Raw } from '../notion-mcp/shared'
 import {
   parseTradeRow, parseTradePage, toTradeProperties, createTradeData, updateTradeData,
@@ -22,6 +22,26 @@ import { createMcpClient, McpError, NotImplementedError, type McpClient } from '
 import type { Trade } from '../schema'
 
 import type { JournalRepository, TodayRoutine, TradeFilters } from './types'
+
+/**
+ * Creates in flight (module level, so it survives a page unmount/remount): a second identical
+ * create is refused instead of making a duplicate while claude.ai still waits for approval.
+ */
+const createsInFlight = new Set<string>()
+async function guardCreate<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  if (createsInFlight.has(key)) {
+    throw new McpError(
+      'Un salvataggio identico è già in corso: attendi la risposta di claude.ai prima di riprovare.',
+      'duplicate',
+    )
+  }
+  createsInFlight.add(key)
+  try {
+    return await fn()
+  } finally {
+    createsInFlight.delete(key)
+  }
+}
 
 const PAGE_LIMIT = 100
 const MAX_PAGES = 50 // safety stop against a cursor loop
@@ -120,13 +140,14 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
         max: 1,
       }),
       getRecentRoutines(60),
-      accountId ? getTrades({ accountId, from: day, to: day }) : Promise.resolve([]),
+      // Wide range, then filtered by local day: openDate is a UTC instant.
+      accountId ? getTrades({ accountId, ...dayQueryRange(day) }) : Promise.resolve([]),
     ])
     const today: TodayRoutine = {
       date: day,
       routine: routineRows[0] ? parseRoutineRow(routineRows[0]) : null,
       streak: computeStreak(recent, day),
-      tradesToday: trades.length,
+      tradesToday: tradesOnDay(trades, day).length,
       dailyTradeLimit: DAILY_TRADE_LIMIT,
     }
     return today
@@ -162,7 +183,7 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
   return {
     getTrades,
     getTrade: async (id) => parseTradePage(await fetchPage(id)),
-    createTrade: async (data) => {
+    createTrade: (data) => guardCreate(`trade:${JSON.stringify(data)}`, async () => {
       const symbol = (await getInstrument(data.instrumentId).catch(() => null))?.symbol || 'Trade'
       const w = createTradeData(data, symbol)
       const payload = await client.write(TOOLS.create, {
@@ -173,7 +194,7 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
       const id = createdId(payload)
       if (!id) throw new McpError('Trade creato, ma Notion non ha restituito il suo id. Controlla su Notion prima di salvare di nuovo.', 'write_unknown')
       return reread(id, parseTradePage, () => optimisticTrade(id, w))
-    },
+    }),
     updateTrade: (id, data) => writeTrade(id, updateTradeData(data)),
     closeTrade: (id, data) => writeTrade(id, closeTradeData(data, new Date().toISOString())),
     uploadTradeImage: async () => { throw new NotImplementedError('Caricare uno screenshot') },
@@ -200,7 +221,7 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
     },
 
     getTodayRoutine,
-    updateRoutine: async (data) => {
+    updateRoutine: (data) => guardCreate(`routine:${data.date}`, async () => {
       // Find + write is not atomic (see MAPPING.md): two concurrent saves could create two pages.
       const rows = await queryRows({
         source: SOURCES.dailyRoutines,
@@ -244,7 +265,7 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
       const id = createdId(payload)
       if (!id) throw new McpError('Routine creata, ma Notion non ha restituito il suo id. Controlla su Notion prima di salvare di nuovo.', 'write_unknown')
       return reread(id, parseRoutinePage, () => fallback(id))
-    },
+    }),
     getRecentRoutines,
   }
 }

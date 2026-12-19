@@ -98,6 +98,18 @@ describe('mcp repository', () => {
     ])
   })
 
+  it('today routine counts only trades of the local day, from a wider query range', async () => {
+    const row = (day: string) => ({ ...tradeRow(11), 'date:OpenDate:start': day })
+    const { client, read } = clientWith((_t, input) =>
+      input.data.data_source_url === SOURCES.trades
+        ? { results: [row('2026-01-04'), row('2026-01-05'), row('2026-01-06')] }
+        : { results: [] })
+    const r = await createMcpRepository(client).getTodayRoutine(ID_A, '2026-01-05')
+    expect(r.tradesToday).toBe(1)
+    const tradesCall = read.mock.calls.map((c) => c[1] as Q).find((i) => i.data.data_source_url === SOURCES.trades)
+    expect(tradesCall!.data.filter!.filters.map((f) => f.value.value)).toEqual([url(ID_A), '2026-01-04', '2026-01-06'])
+  })
+
   it('methods work unbound; image upload is not implemented', async () => {
     const { client } = clientWith(() => ({ results: [] }))
     const { uploadTradeImage, getAccounts } = createMcpRepository(client)
@@ -163,6 +175,38 @@ describe('mcp repository', () => {
       const t = await createMcpRepository(client).updateTrade(ID_T, { pnl: 5 })
       expect(t).toMatchObject({ id: ID_T, pnl: 5 })
       warn.mockRestore()
+    })
+
+    it('a second identical create is refused while the first is in flight, even from a new repository', async () => {
+      let release!: (v: unknown) => void
+      const slow = clientWith(
+        (tool) => (tool === TOOLS.fetch ? page('{"Name":"x"}') : {}),
+        () => new Promise((r) => { release = r }),
+      )
+      const first = createMcpRepository(slow.client).createTrade(create as never)
+      await vi.waitFor(() => expect(slow.write).toHaveBeenCalledTimes(1))
+      // simulates the page being unmounted and mounted again
+      const second = createMcpRepository(clientWith(() => ({})).client).createTrade(create as never)
+      await expect(second).rejects.toMatchObject({ kind: 'duplicate' })
+      release({ pages: [{ id: ID_T, url: url(ID_T) }] })
+      await first
+      // released afterwards: a new identical save is allowed again
+      const again = clientWith(() => page('{"Name":"x"}'), () => ({ pages: [{ id: ID_T }] }))
+      await expect(createMcpRepository(again.client).createTrade(create as never)).resolves.toBeDefined()
+    })
+
+    it('a routine save for the same day is refused while one is in flight', async () => {
+      let release!: (v: unknown) => void
+      const slow = clientWith(
+        (tool) => (tool === TOOLS.fetch ? page('{"Name":"2026-01-05"}') : { results: [] }),
+        () => new Promise((r) => { release = r }),
+      )
+      const first = createMcpRepository(slow.client).updateRoutine({ date: '2026-01-05', dailyNote: 'a' })
+      await vi.waitFor(() => expect(slow.write).toHaveBeenCalledTimes(1))
+      await expect(createMcpRepository(clientWith(() => ({ results: [] })).client).updateRoutine({ date: '2026-01-05', dailyNote: 'b' }))
+        .rejects.toMatchObject({ kind: 'duplicate' })
+      release({ pages: [{ id: ID_T }] })
+      await first
     })
 
     it('a failed write propagates (no re-read)', async () => {

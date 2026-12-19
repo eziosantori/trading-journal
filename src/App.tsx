@@ -69,7 +69,7 @@ export default function App() {
 
       {/* Main content */}
       <main className="flex-1 overflow-auto">
-        <ConnectorStatus />
+        <ConnectorStatus>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/trades" element={<TradeLog />} />
@@ -80,6 +80,7 @@ export default function App() {
           <Route path="/playbook" element={<Playbook />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
+        </ConnectorStatus>
       </main>
     </div>
   )

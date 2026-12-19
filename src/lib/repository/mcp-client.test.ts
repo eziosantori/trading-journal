@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   createMcpClient, McpError, mapError, resultPayload, getConnectorStatus,
-  resetConnectorStatus, onAuthLost, type McpLike,
+  resetConnectorStatus, retryConnector, onAuthLost, type McpLike,
 } from './mcp-client'
 
 const fake = (callTool: McpLike['callTool']) => ({ resolve: async () => ({ callTool }), retryDelayMs: 0 })
 
 beforeEach(() => resetConnectorStatus())
 
-describe('mcp-client', () => {
+describe('mcp-client reads', () => {
   it('returns payload and marks ready with freshness', async () => {
     const c = createMcpClient(fake(async () => ({ payload: { ok: 1 } })))
     expect(await c.read('t', {})).toEqual({ ok: 1 })
@@ -22,80 +22,145 @@ describe('mcp-client', () => {
     expect(getConnectorStatus().state).toBe('unavailable')
   })
 
-  it('retries retryable errors then succeeds', async () => {
+  it('retries a retryable error once, then succeeds', async () => {
     const call = vi.fn()
-      .mockRejectedValueOnce({ code: 'rate_limited', retryable: true, message: 'x' })
+      .mockRejectedValueOnce({ code: 'server_unavailable', retryable: true, message: 'x' })
       .mockResolvedValueOnce({ payload: 1 })
-    const c = createMcpClient(fake(call))
-    expect(await c.read('t', {})).toBe(1)
+    expect(await createMcpClient(fake(call)).read('t', {})).toBe(1)
+    expect(call).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries at most once per read (contract: one retry per refresh)', async () => {
+    const call = vi.fn().mockRejectedValue({ code: 'server_unavailable', retryable: true, message: 'x' })
+    await expect(createMcpClient(fake(call)).read('t', {})).rejects.toBeInstanceOf(McpError)
     expect(call).toHaveBeenCalledTimes(2)
   })
 
   it('does not retry non-retryable errors', async () => {
-    const call = vi.fn().mockRejectedValue({ code: 'tool_error', retryable: false, message: 'x' })
-    const c = createMcpClient(fake(call))
-    await expect(c.read('t', {})).rejects.toBeInstanceOf(McpError)
+    const call = vi.fn().mockRejectedValue({ code: 'tool_error', message: 'x' })
+    await expect(createMcpClient(fake(call)).read('t', {})).rejects.toMatchObject({ kind: 'tool_error' })
     expect(call).toHaveBeenCalledTimes(1)
   })
 
-  it('gives up after maxRetries', async () => {
-    const call = vi.fn().mockRejectedValue({ retryable: true, message: 'x' })
-    const c = createMcpClient({ ...fake(call), maxRetries: 2 })
-    await expect(c.read('t', {})).rejects.toBeInstanceOf(McpError)
-    expect(call).toHaveBeenCalledTimes(3)
-  })
-
-  it('authorization error notifies listeners and is not retried', async () => {
-    const call = vi.fn().mockRejectedValue({ code: 'permission_denied', retryable: true, message: 'x' })
+  it.each([
+    'needs_reauth', 'server_not_connected', 'blocked_by_policy', 'approval_required',
+    'consent_required', 'user_changed', 'not_in_manifest', 'held_export', 'selection_required',
+  ])('read refused with %s: access lost, listeners notified, never retried', async (code) => {
+    const call = vi.fn().mockRejectedValue({ code, retryable: true, message: 'x' })
     const lost = vi.fn()
     const off = onAuthLost(lost)
-    const c = createMcpClient(fake(call))
-    await expect(c.read('t', {})).rejects.toMatchObject({ kind: 'unauthorized' })
+    await expect(createMcpClient(fake(call)).read('t', {})).rejects.toMatchObject({ kind: 'access_lost', code })
     expect(call).toHaveBeenCalledTimes(1)
     expect(lost).toHaveBeenCalledTimes(1)
-    expect(getConnectorStatus().state).toBe('unauthorized')
+    expect(getConnectorStatus().state).toBe('access_lost')
+    expect(getConnectorStatus().detail).toBeTruthy()
     off()
   })
 
+  it('retryConnector leaves the access_lost state', () => {
+    resetConnectorStatus()
+    retryConnector()
+    expect(getConnectorStatus().state).toBe('connecting')
+  })
+
+  it('usage_limit_reached: direct code or inside tool_error message/result, never retried', async () => {
+    for (const rej of [
+      { code: 'usage_limit_reached', retryable: true, message: 'x' },
+      { code: 'tool_error', message: 'boom usage_limit_reached boom' },
+      { code: 'tool_error', message: '{}', result: { structuredContent: { error: { code: 'usage_limit_reached' } } } },
+    ]) {
+      const call = vi.fn().mockRejectedValue(rej)
+      await expect(createMcpClient(fake(call)).read('t', {})).rejects.toMatchObject({
+        kind: 'usage_limit', message: expect.stringContaining('25 minuti'),
+      })
+      expect(call).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('mapError and resultPayload', () => {
-    expect(mapError({ code: 'server_not_connected' }).kind).toBe('not_connected')
+    expect(mapError({ code: 'server_not_connected' }).kind).toBe('access_lost')
     expect(mapError('boom').kind).toBe('tool_error')
     expect(resultPayload({ content: [{ text: '{"a":1}' }, { text: '[2]' }] })).toEqual([{ a: 1 }, [2]])
     expect(resultPayload({ content: [{ text: '{"a":1}' }] })).toEqual({ a: 1 })
   })
+})
 
-  describe('write', () => {
-    it('never retries, even a retryable error, and tells the user to check Notion', async () => {
-      const call = vi.fn().mockRejectedValue({ code: 'rate_limited', retryable: true, message: 'x' })
-      const c = createMcpClient(fake(call))
-      await expect(c.write('t', {})).rejects.toMatchObject({ kind: 'write_unknown', message: expect.stringContaining('Controlla su Notion') })
-      expect(call).toHaveBeenCalledTimes(1)
+describe('mcp-client writes', () => {
+  it('has no local timer: a slow write (waiting for approval) is not turned into "unknown outcome"', async () => {
+    vi.useFakeTimers()
+    try {
+      let done!: (v: { payload: unknown }) => void
+      const c = createMcpClient(fake(() => new Promise((r) => { done = r })))
+      const p = c.write('t', {})
+      let settled = false
+      p.then(() => (settled = true), () => (settled = true))
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(settled).toBe(false)
+      done({ payload: { pages: [] } })
+      await expect(p).resolves.toEqual({ pages: [] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never retries, even a retryable error, and tells the user to check Notion', async () => {
+    const call = vi.fn().mockRejectedValue({ code: 'server_unavailable', retryable: true, message: 'x' })
+    await expect(createMcpClient(fake(call)).write('t', {})).rejects.toMatchObject({
+      kind: 'write_unknown', message: expect.stringContaining('Controlla su Notion'),
     })
+    expect(call).toHaveBeenCalledTimes(1)
+  })
 
-    it('unknown outcome on timeout', async () => {
-      const c = createMcpClient({ resolve: async () => ({ callTool: () => new Promise(() => {}) }), writeTimeoutMs: 5 })
-      await expect(c.write('t', {})).rejects.toMatchObject({ kind: 'write_unknown' })
-    })
+  it.each(['server_unavailable', 'upstream_error', 'cancelled', 'response_too_large', 'something_new'])(
+    'outcome unknown for %s',
+    async (code) => {
+      const call = vi.fn().mockRejectedValue({ code, message: 'x' })
+      await expect(createMcpClient(fake(call)).write('t', {})).rejects.toMatchObject({ kind: 'write_unknown' })
+    },
+  )
 
-    it('async_task or warnings are not plain success', async () => {
-      const a = createMcpClient(fake(async () => ({ payload: { async_task: { id: '1' } } })))
-      await expect(a.write('t', {})).rejects.toMatchObject({ kind: 'write_unconfirmed' })
-      const w = createMcpClient(fake(async () => ({ payload: { warnings: ['careful'] } })))
-      await expect(w.write('t', {})).rejects.toMatchObject({ kind: 'write_unconfirmed' })
-      const ok = createMcpClient(fake(async () => ({ payload: { warnings: [] , pages: [] } })))
-      await expect(ok.write('t', {})).resolves.toBeDefined()
-    })
-
-    it('connector unavailable: nothing was sent', async () => {
-      const c = createMcpClient({ resolve: async () => null })
-      await expect(c.write('t', {})).rejects.toMatchObject({ kind: 'unavailable' })
+  it('tool_error: shows the message and asks to check', async () => {
+    const call = vi.fn().mockRejectedValue({ code: 'tool_error', message: 'Notion says no' })
+    await expect(createMcpClient(fake(call)).write('t', {})).rejects.toMatchObject({
+      kind: 'write_unknown', message: expect.stringMatching(/Notion says no.*Controlla su Notion/),
     })
   })
 
-  it('usage_limit_reached: Italian message, never retried', async () => {
-    const call = vi.fn().mockRejectedValue({ code: 'usage_limit_reached', retryable: true, message: 'x' })
-    const c = createMcpClient(fake(call))
-    await expect(c.read('t', {})).rejects.toMatchObject({ kind: 'usage_limit', message: expect.stringContaining('25 minuti') })
+  it.each([
+    'needs_reauth', 'server_not_connected', 'selection_required', 'server_not_found', 'not_in_manifest',
+    'blocked_by_policy', 'self_only', 'approval_required', 'bad_request', 'rate_limited', 'not_granted',
+    'capability_disabled', 'capability_removed', 'transform_error', 'consent_required', 'user_changed',
+    'held_export',
+  ])('certain refusal %s: nothing saved, status and data untouched', async (code) => {
+    const call = vi.fn().mockRejectedValue({ code, retryable: true, message: '' })
+    const lost = vi.fn()
+    const off = onAuthLost(lost)
+    const err = await createMcpClient(fake(call)).write('t', {}).catch((e) => e as McpError)
+    expect(err).toBeInstanceOf(McpError)
+    expect(['access_lost', 'refused']).toContain((err as McpError).kind)
+    expect((err as McpError).message).toContain('Non è stato salvato nulla')
     expect(call).toHaveBeenCalledTimes(1)
+    expect(lost).not.toHaveBeenCalled()
+    expect(getConnectorStatus().state).not.toBe('access_lost')
+    off()
+  })
+
+  it('distinct messages where the user action differs', () => {
+    const msg = (code: string) => mapError({ code }, { write: true }).message
+    expect(new Set(['needs_reauth', 'approval_required', 'rate_limited', 'selection_required', 'not_in_manifest'].map(msg)).size).toBe(5)
+  })
+
+  it('async_task or warnings are not plain success', async () => {
+    const a = createMcpClient(fake(async () => ({ payload: { async_task: { id: '1' } } })))
+    await expect(a.write('t', {})).rejects.toMatchObject({ kind: 'write_unconfirmed' })
+    const w = createMcpClient(fake(async () => ({ payload: { warnings: ['careful'] } })))
+    await expect(w.write('t', {})).rejects.toMatchObject({ kind: 'write_unconfirmed' })
+    const ok = createMcpClient(fake(async () => ({ payload: { warnings: [], pages: [] } })))
+    await expect(ok.write('t', {})).resolves.toBeDefined()
+  })
+
+  it('connector unavailable: nothing was sent', async () => {
+    const c = createMcpClient({ resolve: async () => null })
+    await expect(c.write('t', {})).rejects.toMatchObject({ kind: 'unavailable' })
   })
 })

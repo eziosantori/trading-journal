@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Account, Trade } from './schema'
-import { computeDashboard, computeWinRate, localDateString } from './stats'
+import { computeDashboard, computeWinRate, localDateString, localDateOf, tradesOnDay, dayQueryRange } from './stats'
 
 const TODAY = '2030-03-15'
 
@@ -171,5 +171,42 @@ describe('computeDashboard — edge cases', () => {
   })
   it('uses today as curve start date when the account has no date', () => {
     expect(computeDashboard(account({ date: null }), [], TODAY).equityCurve[0].date).toBe(TODAY)
+  })
+})
+
+describe('local day of a trade (Europe/Rome)', () => {
+  const ROME = 'Europe/Rome'
+
+  it('a trade opened 00:30 local in summer (UTC+2) belongs to that local day, not the UTC one', () => {
+    // 2030-06-15T22:30Z = 2030-06-16 00:30 in Rome
+    expect(localDateOf('2030-06-15T22:30:00.000Z', ROME)).toBe('2030-06-16')
+  })
+
+  it('winter (UTC+1): 23:30Z is already the next local day, 22:30Z is not', () => {
+    expect(localDateOf('2030-01-15T23:30:00.000Z', ROME)).toBe('2030-01-16')
+    expect(localDateOf('2030-01-15T22:30:00.000Z', ROME)).toBe('2030-01-15')
+  })
+
+  it('date-only values are left unchanged', () => {
+    expect(localDateOf('2030-03-15', ROME)).toBe('2030-03-15')
+  })
+
+  it('tradesOnDay counts the 00:30-local trade on its local day only', () => {
+    const t = trade({ openDate: '2030-06-15T22:30:00.000Z' })
+    expect(tradesOnDay([t], '2030-06-16', ROME)).toHaveLength(1)
+    expect(tradesOnDay([t], '2030-06-15', ROME)).toHaveLength(0)
+  })
+
+  it('the daily loss and today counters include a trade opened between 00:00 and 02:00 local', () => {
+    const t = trade({ openDate: '2030-06-15T22:30:00.000Z', pnl: -300, status: 'Closed', closeDate: '2030-06-16' })
+    const d = computeDashboard(account(), [t], '2030-06-16', ROME)
+    expect(d.todayTradeCount).toBe(1)
+    expect(d.todayPnl).toBe(-300)
+    expect(d.ftmoProgress?.dailyLossUsedPct).toBeCloseTo(3)
+  })
+
+  it('dayQueryRange covers the day with one day on each side', () => {
+    expect(dayQueryRange('2030-03-01')).toEqual({ from: '2030-02-28', to: '2030-03-02' })
+    expect(dayQueryRange('2030-12-31')).toEqual({ from: '2030-12-30', to: '2031-01-01' })
   })
 })

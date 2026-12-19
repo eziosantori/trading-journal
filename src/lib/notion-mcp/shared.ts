@@ -12,14 +12,14 @@
 
 export type Raw = Record<string, unknown>
 
-const HEX32 = /[0-9a-f]{32}/i
-
 /** Page id (32 hex, no dashes, lowercase) from a Notion URL or id; null if none found. */
 export function idFromUrl(url: unknown): string | null {
   if (typeof url !== 'string') return null
-  const compact = url.replace(/-/g, '')
-  const m = compact.match(HEX32)
-  return m ? m[0].toLowerCase() : null
+  // The id is the END of the last path segment ("Some-Title-<32 hex>"): a title can itself look like
+  // hex, so never take the first match.
+  const last = url.split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop() ?? ''
+  const m = last.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i)
+  return m ? m[1].replace(/-/g, '').toLowerCase() : null
 }
 
 /** Full page URL, the only form accepted by `relation_contains` filters and relation writes. */

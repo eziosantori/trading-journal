@@ -50,6 +50,16 @@ describe('parseTradeRow', () => {
   it('tolerates invalid PartialCloses and throws without url', () => {
     expect(parseTradeRow({ url: url(ID), PartialCloses: 'not json' }).partialCloses).toEqual([])
     expect(parseTradeRow({ url: url(ID), PartialCloses: '{"a":1}' }).partialCloses).toEqual([])
+    expect(parseTradeRow({ url: url(ID) }).partialClosesInvalid).toBeUndefined()
+    expect(parseTradeRow({ url: url(ID), PartialCloses: '  ' }).partialClosesInvalid).toBeUndefined()
+  })
+
+  it('flags a non-empty but invalid PartialCloses (closing must be blocked)', () => {
+    for (const bad of ['not json', '{"a":1}', '[{"size":"x"}]', '[1,2]']) {
+      const t = parseTradeRow({ url: url(ID), PartialCloses: bad })
+      expect(t.partialClosesInvalid).toBe(true)
+      expect(t.partialCloses).toEqual([])
+    }
     expect(() => parseTradeRow({})).toThrow()
   })
 })

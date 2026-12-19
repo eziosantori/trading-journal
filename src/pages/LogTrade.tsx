@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { repository } from '@/lib/repository'
 import { pushErrorToast } from '@/lib/toastStore'
 import { getChecklist } from '@/lib/checklist'
+import { dayQueryRange, localDateString, tradesOnDay } from '@/lib/stats'
 import { riskAmount, positionSize, rrRatio, isRiskWithinLimit } from '@/lib/calculations'
 import { useAccounts } from '@/hooks/useDashboard'
 import { useInstruments } from '@/hooks/useInstruments'
@@ -29,6 +30,8 @@ import type {
   Account,
   Instrument,
 } from '@/lib/schema'
+import { InlineError } from '@/components/InlineError'
+import { PendingNotice } from '@/components/PendingNotice'
 import { InstrumentCombobox } from '@/components/InstrumentCombobox'
 import { cn, formatCurrency } from '@/lib/utils'
 
@@ -697,11 +700,13 @@ export default function LogTrade() {
   const pipValue = selectedInstrument?.pipValue ?? 0
 
   // Anti-overtrading guardrail: count today's trades on the selected account.
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDateString()
+  const todayRange = dayQueryRange(today)
   const { data: todayTrades = [] } = useTrades(
-    data.accountId ? { accountId: data.accountId, from: today, to: today } : undefined,
+    data.accountId ? { accountId: data.accountId, ...todayRange } : undefined,
   )
-  const tradesToday = todayTrades.length
+  // openDate is a UTC instant: count by the local day, not the string prefix.
+  const tradesToday = tradesOnDay(todayTrades, today).length
   const [showOvertradeGuard, setShowOvertradeGuard] = useState(false)
 
   const mutation = useMutation({
@@ -927,6 +932,8 @@ export default function LogTrade() {
           </button>
         )}
       </div>
+      <InlineError error={mutation.error} />
+      <PendingNotice pending={mutation.isPending} />
 
       {/* Anti-overtrading guardrail */}
       <Dialog open={showOvertradeGuard} onOpenChange={setShowOvertradeGuard}>
@@ -961,7 +968,8 @@ export default function LogTrade() {
             <button
               type="button"
               onClick={doSubmit}
-              className="flex-1 rounded-md border border-red-500/50 text-red-400 py-2.5 text-sm font-medium hover:bg-red-500/10 transition-colors"
+              disabled={mutation.isPending}
+              className="flex-1 disabled:opacity-40 rounded-md border border-red-500/50 text-red-400 py-2.5 text-sm font-medium hover:bg-red-500/10 transition-colors"
             >
               Registro la violazione
             </button>

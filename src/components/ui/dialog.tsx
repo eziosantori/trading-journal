@@ -33,6 +33,20 @@ function isInsideToaster(target: EventTarget | null) {
   return target instanceof Element && target.closest('[data-toaster]') !== null
 }
 
+// On touch, Radix defers the "outside" decision to the `click`, by which time the toast's own
+// handler may already have removed the toast (and its close button) from the DOM, so a
+// `closest()` on the click target finds nothing. Remember where the gesture STARTED instead.
+let pointerStartedInToaster = false
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      pointerStartedInToaster = isInsideToaster(e.target)
+    },
+    true,
+  )
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
@@ -47,7 +61,7 @@ const DialogContent = React.forwardRef<
       )}
       onInteractOutside={(event) => {
         // The error toast lives outside the dialog: interacting with it must not close the dialog.
-        if (isInsideToaster(event.target)) event.preventDefault()
+        if (isInsideToaster(event.target) || pointerStartedInToaster) event.preventDefault()
         onInteractOutside?.(event)
       }}
       {...props}
