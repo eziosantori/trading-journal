@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { repository } from '@/lib/repository'
+import { pushErrorToast } from '@/lib/toastStore'
 import { getChecklist } from '@/lib/checklist'
 import { riskAmount, positionSize, rrRatio, isRiskWithinLimit } from '@/lib/calculations'
 import { useAccounts } from '@/hooks/useDashboard'
@@ -751,7 +752,10 @@ export default function LogTrade() {
 
   function doSubmit() {
     setShowOvertradeGuard(false)
-    if (!data.setupType || !data.direction) return
+    if (!data.setupType || !data.direction) {
+      pushErrorToast(new Error('Seleziona direzione e setup prima di salvare il trade.'))
+      return
+    }
 
     const setupType = data.setupType as SetupType
     const items = getChecklist(setupType, isOfficeDay)
@@ -891,13 +895,6 @@ export default function LogTrade() {
           </>
         )}
       </div>
-
-      {/* Error */}
-      {mutation.isError && (
-        <p className="text-sm text-red-400 mt-3">
-          Errore: {(mutation.error as Error).message}
-        </p>
-      )}
 
       {/* Navigation */}
       <div className="flex gap-3 mt-4">
