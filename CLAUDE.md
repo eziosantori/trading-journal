@@ -4,9 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del Progetto
 
-**Fase corrente:** Pre-development. Nessun codice scritto. Documentazione completa.
+**Fase corrente:** Fase 1 (MVP locale) in corso, più il port come artifact claude.ai (vedi "Due runtime"). Stato: `docs/STATUS.md`.
 **File principale:** `PLAN.md` — blueprint completo del progetto
 **Stato dettagliato:** `docs/STATUS.md`
+
+---
+
+## Due runtime (VITE_RUNTIME)
+
+La stessa UI gira in due modi, scelti a build time da `VITE_RUNTIME` (letto in `src/lib/repository/index.ts`):
+
+| Runtime | Comando | Dati |
+|---|---|---|
+| Locale (default) | `npm run build` / `npm run dev` | Hono + `@notionhq/client` + token, via `HttpBackendRepository` (`src/lib/repository/http.ts`) |
+| Artifact claude.ai | `VITE_RUNTIME=artifact npm run build:artifact` → `dist-artifact/` | Connettore Notion di claude.ai, via `mcp.ts` (`src/lib/repository/`): nessun server, nessun token |
+
+- Il backend Hono **resta**: la build locale non cambia. Tutti i componenti usano `repository` (`src/lib/repository`), mai `api.ts` direttamente.
+- Connettore: `mcp-client.ts` (stato, errori, nessun retry sulle scritture), `mcp.ts` (letture e scritture), parser in `src/lib/notion-mcp/`, id dei data source in `src/config/notion-sources.ts`.
+- Formati e correzioni verificate: `docs/artifact-port/SPIKE.md`; cosa non è portabile: `docs/artifact-port/MAPPING.md`; piano e registro: `docs/artifact-port/PLAN.md`.
+- **Regola: nessun numero di conto, token o altro segreto nel codice, nei test, nei documenti o nei commit.** Le fixture dei test sono inventate; i valori che arrivano da Notion non sono mai markup.
+- Limiti noti: quota di Notion sulle query (condivisa dal workspace, niente polling nell'artifact); nell'artifact i download sono bloccati (CSV copiato negli appunti); routine cerca-poi-crea non atomico; Rules, account/strumenti in scrittura e upload immagini non portati.
 
 ---
 

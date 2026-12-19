@@ -17,6 +17,8 @@ import Analytics from '@/pages/Analytics'
 import Routine from '@/pages/Routine'
 import Playbook from '@/pages/Playbook'
 import SettingsPage from '@/pages/Settings'
+import ConnectorStatus from '@/components/ConnectorStatus'
+import AccountName from '@/components/AccountName'
 
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -36,7 +38,7 @@ export default function App() {
       <aside className="w-56 flex-shrink-0 border-r bg-card flex flex-col">
         <div className="p-4 border-b">
           <h1 className="font-bold text-lg tracking-tight">Trade Journal</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">FTMO #7489666</p>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate"><AccountName /></p>
         </div>
         <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
           {navItems.map(({ to, icon: Icon, label }) => (
@@ -61,6 +63,7 @@ export default function App() {
 
       {/* Main content */}
       <main className="flex-1 overflow-auto">
+        <ConnectorStatus>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/trades" element={<TradeLog />} />
@@ -71,6 +74,7 @@ export default function App() {
           <Route path="/playbook" element={<Playbook />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
+        </ConnectorStatus>
       </main>
     </div>
   )

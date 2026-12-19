@@ -4,6 +4,7 @@ import {
   wouldExceedDailyLimit,
   isRoutineComplete,
   computeStreak,
+  isRoutineDateStale,
   DAILY_TRADE_LIMIT,
 } from './routine'
 import type { DailyRoutine } from './schema'
@@ -105,5 +106,13 @@ describe('computeStreak', () => {
   it('is 0 when neither today nor yesterday is complete', () => {
     const routines = [routine('2026-06-05', true, true)]
     expect(computeStreak(routines, today)).toBe(0)
+  })
+})
+
+describe('isRoutineDateStale', () => {
+  it('is stale when the read date is not the current local day', () => {
+    expect(isRoutineDateStale('2030-03-14', '2030-03-15')).toBe(true)
+    expect(isRoutineDateStale('2030-03-15', '2030-03-15')).toBe(false)
+    expect(isRoutineDateStale(undefined, '2030-03-15')).toBe(false)
   })
 })

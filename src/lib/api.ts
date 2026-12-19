@@ -4,6 +4,10 @@
  */
 import type { Trade, Account, Instrument, CreateTrade, UpdateTrade, CloseTradeRequest, DailyRoutine, UpdateRoutine } from './schema'
 
+import type { DashboardStats, TodayRoutine, TradeFilters } from './repository/types'
+
+export type { DashboardStats, TodayRoutine }
+
 const BASE = '/api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -20,12 +24,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 // --- Trades ---
 
-export function getTrades(params?: {
-  accountId?: string
-  instrument?: string
-  from?: string
-  to?: string
-}) {
+export function getTrades(params?: TradeFilters) {
   const query = new URLSearchParams(
     Object.fromEntries(Object.entries(params ?? {}).filter(([, v]) => v != null)) as Record<
       string,
@@ -74,37 +73,11 @@ export function getInstrument(id: string) {
 
 // --- Dashboard stats ---
 
-export interface DashboardStats {
-  equityCurve: { date: string; balance: number }[]
-  todayPnl: number
-  todayTradeCount: number
-  todayWinRate: number | null
-  weeklyWinRate: number | null
-  ftmoProgress: {
-    profitPct: number
-    dailyLossUsedPct: number
-    overallLossUsedPct: number
-    tradingDays: number
-    equity: number
-    maxLossBalance: number | null
-  } | null
-  recentTrades: Trade[]
-  ruleViolationsToday: number
-}
-
 export function getDashboardStats(accountId: string) {
   return request<DashboardStats>(`/stats/dashboard?accountId=${accountId}`)
 }
 
 // --- Routines ---
-
-export interface TodayRoutine {
-  date: string
-  routine: DailyRoutine | null
-  streak: number
-  tradesToday: number
-  dailyTradeLimit: number
-}
 
 export function getTodayRoutine(accountId?: string, date?: string) {
   const params = new URLSearchParams()
