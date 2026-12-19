@@ -20,7 +20,7 @@ Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ b
 | T3b | Completa T3 nelle pagine + fix errori `tsc`/lint preesistenti | `feat/car-t3b-fixes` | 1 | Sonnet | no | ✅ | #5 · gate tutto verde; `build` OK |
 | T5 | `ClaudeMcpRepository` in sola lettura + selezione runtime | `feat/car-t5-mcp-read` | 2 | Sonnet | no | ✅ | #7 · TODO(T7): firma `callTool`, codici errore auth, chiave righe del payload |
 | T6 | Build artifact: `HashRouter`, `base: './'`, `dist-artifact/`, `capabilities.json` | `feat/car-t6-artifact-build` | 2 | Haiku | no | ✅ | #6 · modalità artifact letta da `argv` in `vite.config.ts` |
-| T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | 🔄 | artifact v`1797521769-bbe4` da `8e2a750`; attesa checklist |
+| T7 | Artifact in sola lettura su claude.ai + verifica manuale | — (coordinatore) | 3 | Sonnet | no | 🔄 | letture verificate dall'utente; T7b (errori di salvataggio visibili) in corso su `feat/car-t7b-save-errors` |
 | T8 | Scritture in `ClaudeMcpRepository` (create/update/close, routine, account, strumenti) | `feat/car-t8-mcp-writes` | 4 | Sonnet | no | ⏳ | dipende da T7 e da D1, D2 |
 | T9 | Review finale, lista non-portabile, PR verso `main` | `feat/claude-artifact-runtime` | 5 | **Opus** | sì, review | ⏳ | merge su main solo con tuo ok |
 
@@ -28,8 +28,8 @@ Legenda: ⏳ da fare · 🔄 in corso · 👀 PR aperta · ✅ mergiato · ⛔ b
 
 | ID | Domanda | Blocca | Stato |
 |---|---|---|---|
-| D1 | `RiskPercent` ha scale diverse nei dati (es. 0,0166 e 0,48): qual è quella giusta, e i dati vecchi vanno corretti? | T8 | ⏳ |
-| D2 | Account di test in Notion su cui provare le scritture (crealo tu, poi scrivi qui il nome) | T8 | ⏳ |
+| D1 | `RiskPercent`: i dati sono coerenti, sempre in punti percentuali (1 = 1%), verificato con `RiskAmount` / saldo del conto. Il formato della colonna in Notion è invece `percent` (1 = 100%). Proposta: tenere la scala, nessuna correzione ai dati, colonna in formato Numero | T8 | ⏳ proposta da confermare |
+| D2 | Account su cui provare le scritture | T8 | ✅ deciso dall'utente (2026-12-19): account `FTMO` esistente |
 | D3 | Dopo il merge: il backend resta (due build) o si spegne? Proposta: resta almeno 4 settimane | T9 | ⏳ proposta: resta |
 
 ---
@@ -167,3 +167,5 @@ Aggiorna `MAPPING.md` (sezione "Non portabile"), `docs/STATUS.md`, `CLAUDE.md` (
 | 2026-12-17 | Ondata 2 mergiata: T6 (#6), T5 (#7). Gate sul branch: vitest 160/160, `tsc -b` 0, lint 0 errori, `npm run build` e `npm run build:artifact` OK; `dist-artifact/index.html` solo path relativi, nessun host esterno nel bundle. T5 e T6 eseguiti dalle sessioni di T4 e T1 (stesso modello). |
 | 2026-12-17 | Da verificare in T7 (dal vivo): firma di `callTool` (assunta `callTool(server, tool, input)`), forma degli argomenti di `notion-query-data-sources` (`{data:{mode,data_source_url,filter,sort,limit,start_cursor}}`), chiave delle righe (`results`), codici errore di autorizzazione, `notion-fetch` con URL di pagina e id a 32 hex. Freschezza = ultimo successo locale (`callTool` non dà `cache.storedAt`). Data source DailyRoutines verificato da T5 (checkbox in lettura `__YES__`/`__NO__`); Rules registrato ma non usato. Per T9: togliere il cast di `import.meta` in `main.tsx` (ora c'è `vite-env.d.ts`). |
 | 2026-12-17 | T7: build `dist-artifact/` (da `8e2a750`) letta per intero (4 agenti Haiku: nessun host esterno, nessun segreto, nessun HTML da dati) e caricata sull'artifact di prova (versione `1797521769-bbe4`); capability Notion già dichiarata e invariata. Aggiunto a mano nella build il meta `claude:search` richiesto dal server: va messo nel sorgente `index.html`. Trovati: numero conto `FTMO #7489666` scritto nel codice della sidebar (`App.tsx`), da togliere prima di condividere; export CSV via download, bloccato nel frame dell'artifact. |
+| 2026-12-19 | T7: l'utente conferma che le letture funzionano dal vivo. Difetto: i salvataggi falliti non mostrano errori (in `Routine.tsx` l'errore non è mai mostrato) → T7b. |
+| 2026-12-19 | Correzione a `SPIKE.md`: anche la modalità `rows` di `notion-query-data-sources` ha una quota, condivisa da tutto il workspace e da tutte le app collegate (`usage_limit_reached`, riparte dopo circa 25 minuti). La modalità `view` funziona anche a quota esaurita. Dashboard e routine rileggono ogni 60 secondi: nell'artifact il polling va tolto. |
