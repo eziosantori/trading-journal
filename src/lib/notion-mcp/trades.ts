@@ -3,6 +3,8 @@
  * Mirrors `mapPage` in server/notion/trades.ts: same defaults, same null handling.
  * Pure functions, no I/O; Notion values are data, never markup.
  */
+import { z } from 'zod'
+import { PartialCloseSchema } from '../schema'
 import type { Trade, CreateTrade, UpdateTrade, CloseTradeRequest, PartialClose, SetupType, SetupGrade, Timeframe, Emotion, Mistake, TradeStatus, TradeDirection } from '../schema'
 import {
   type Raw,
@@ -22,19 +24,24 @@ import {
 
 type TextFn = (v: unknown) => string | null
 
-function parsePartialCloses(raw: string | null): PartialClose[] {
-  if (!raw) return []
+const PartialClosesSchema = z.array(PartialCloseSchema)
+
+/** Empty text is a trade with no partial closes; non-empty but invalid text is flagged so the UI
+ *  never builds a new history on top of (and overwrites) something it could not read. */
+function parsePartialCloses(raw: string | null): { list: PartialClose[]; invalid: boolean } {
+  if (!raw || !raw.trim()) return { list: [], invalid: false }
   try {
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as PartialClose[]) : []
+    const parsed = PartialClosesSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? { list: parsed.data, invalid: false } : { list: [], invalid: true }
   } catch {
-    return []
+    return { list: [], invalid: true }
   }
 }
 
 /** Common mapping; `text` is the format-specific text decoder, `id` comes from the caller. */
 function mapProps(id: string, p: Raw, text: TextFn): Trade {
   const num = (k: string) => numberOrNull(p[k])
+  const closes = parsePartialCloses(text(p.PartialCloses))
   return {
     id,
     name: text(p.Name) ?? '',
@@ -66,7 +73,8 @@ function mapProps(id: string, p: Raw, text: TextFn): Trade {
     closeDate: dateStart(p, 'CloseDate'),
     accountId: firstRelationId(p.JournalId),
     instrumentId: firstRelationId(p.InstrumentId),
-    partialCloses: parsePartialCloses(text(p.PartialCloses)),
+    partialCloses: closes.list,
+    ...(closes.invalid ? { partialClosesInvalid: true } : {}),
   }
 }
 

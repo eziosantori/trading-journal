@@ -8,7 +8,7 @@
  */
 import { SOURCES, TOOLS } from '@/config/notion-sources'
 import { computeStreak, DAILY_TRADE_LIMIT } from '../routine'
-import { computeDashboard, localDateString } from '../stats'
+import { computeDashboard, dayQueryRange, localDateString, tradesOnDay } from '../stats'
 import { idFromUrl, pageUrl, type Raw } from '../notion-mcp/shared'
 import {
   parseTradeRow, parseTradePage, toTradeProperties, createTradeData, updateTradeData,
@@ -22,6 +22,68 @@ import { createMcpClient, McpError, NotImplementedError, type McpClient } from '
 import type { Trade } from '../schema'
 
 import type { JournalRepository, TodayRoutine, TradeFilters } from './types'
+
+/**
+ * Creates in flight (module level, so it survives a page unmount/remount): a second identical
+ * create is refused instead of making a duplicate while claude.ai still waits for approval.
+ */
+const createsInFlight = new Set<string>()
+async function guardCreate<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  if (createsInFlight.has(key)) {
+    throw new McpError(
+      'Un salvataggio identico è già in corso: attendi la risposta di claude.ai prima di riprovare.',
+      'duplicate',
+    )
+  }
+  createsInFlight.add(key)
+  try {
+    return await fn()
+  } finally {
+    createsInFlight.delete(key)
+  }
+}
+
+/**
+ * Routine saves of the same day run one after the other (module level): two quick clicks on
+ * different fields must both land, each doing its own find-then-write after the previous ended.
+ * If a save ends with an UNKNOWN outcome the ones already queued behind it do not start (they
+ * could duplicate the page); after a certain refusal the queue goes on.
+ */
+type RoutineOutcome = 'ok' | 'unknown' | 'refused'
+const routineTail = new Map<string, Promise<RoutineOutcome>>()
+/** Page of the day created/updated by this session: the rows query may not see a fresh page yet. */
+const routineKnown = new Map<string, DailyRoutine>()
+
+/** Test helper. */
+export function resetRoutineState(): void {
+  routineTail.clear()
+  routineKnown.clear()
+}
+
+const isUnknownOutcome = (e: unknown) =>
+  e instanceof McpError && (e.kind === 'write_unknown' || e.kind === 'write_unconfirmed')
+
+function queueRoutine<T>(day: string, fn: () => Promise<T>): Promise<T> {
+  const prev = routineTail.get(day)
+  const run = (async () => {
+    if (prev && (await prev) === 'unknown') {
+      throw new McpError(
+        'Il salvataggio precedente ha avuto esito incerto: questa modifica NON è stata salvata. Controlla su Notion, poi riprova.',
+        'write_unknown',
+      )
+    }
+    return fn()
+  })()
+  const outcome: Promise<RoutineOutcome> = run.then(
+    () => 'ok' as const,
+    (e) => (isUnknownOutcome(e) ? ('unknown' as const) : ('refused' as const)),
+  )
+  routineTail.set(day, outcome)
+  void outcome.then(() => {
+    if (routineTail.get(day) === outcome) routineTail.delete(day)
+  })
+  return run
+}
 
 const PAGE_LIMIT = 100
 const MAX_PAGES = 50 // safety stop against a cursor loop
@@ -120,13 +182,14 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
         max: 1,
       }),
       getRecentRoutines(60),
-      accountId ? getTrades({ accountId, from: day, to: day }) : Promise.resolve([]),
+      // Wide range, then filtered by local day: openDate is a UTC instant.
+      accountId ? getTrades({ accountId, ...dayQueryRange(day) }) : Promise.resolve([]),
     ])
     const today: TodayRoutine = {
       date: day,
       routine: routineRows[0] ? parseRoutineRow(routineRows[0]) : null,
       streak: computeStreak(recent, day),
-      tradesToday: trades.length,
+      tradesToday: tradesOnDay(trades, day).length,
       dailyTradeLimit: DAILY_TRADE_LIMIT,
     }
     return today
@@ -162,7 +225,7 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
   return {
     getTrades,
     getTrade: async (id) => parseTradePage(await fetchPage(id)),
-    createTrade: async (data) => {
+    createTrade: (data) => guardCreate(`trade:${JSON.stringify(data)}`, async () => {
       const symbol = (await getInstrument(data.instrumentId).catch(() => null))?.symbol || 'Trade'
       const w = createTradeData(data, symbol)
       const payload = await client.write(TOOLS.create, {
@@ -173,7 +236,7 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
       const id = createdId(payload)
       if (!id) throw new McpError('Trade creato, ma Notion non ha restituito il suo id. Controlla su Notion prima di salvare di nuovo.', 'write_unknown')
       return reread(id, parseTradePage, () => optimisticTrade(id, w))
-    },
+    }),
     updateTrade: (id, data) => writeTrade(id, updateTradeData(data)),
     closeTrade: (id, data) => writeTrade(id, closeTradeData(data, new Date().toISOString())),
     uploadTradeImage: async () => { throw new NotImplementedError('Caricare uno screenshot') },
@@ -200,14 +263,14 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
     },
 
     getTodayRoutine,
-    updateRoutine: async (data) => {
+    updateRoutine: (data) => queueRoutine(data.date, async () => {
       // Find + write is not atomic (see MAPPING.md): two concurrent saves could create two pages.
       const rows = await queryRows({
         source: SOURCES.dailyRoutines,
         filters: [dateFilter('Date', 'date_is_on_or_after', data.date), dateFilter('Date', 'date_is_on_or_before', data.date)],
         max: 1,
       })
-      const existing = rows[0] ? parseRoutineRow(rows[0]) : null
+      const existing = rows[0] ? parseRoutineRow(rows[0]) : (routineKnown.get(data.date) ?? null)
       const props = toRoutineProperties(data, { existing: !!existing })
       // Review time only when morning review flips false → true (local HH:mm), as the server did.
       if (data.morningReviewDone && !existing?.morningReviewDone) {
@@ -234,7 +297,9 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
         await client.write(TOOLS.update, {
           page_id: existing.id, command: 'update_properties', properties: props, allow_async: false,
         })
-        return reread(existing.id, parseRoutinePage, () => fallback(existing.id))
+        const updated = await reread(existing.id, parseRoutinePage, () => fallback(existing.id))
+        routineKnown.set(data.date, updated)
+        return updated
       }
       const payload = await client.write(TOOLS.create, {
         parent: { type: 'data_source_id', data_source_id: SOURCES.dailyRoutines.replace('collection://', '') },
@@ -243,8 +308,10 @@ export function createMcpRepository(client: McpClient = createMcpClient()): Jour
       })
       const id = createdId(payload)
       if (!id) throw new McpError('Routine creata, ma Notion non ha restituito il suo id. Controlla su Notion prima di salvare di nuovo.', 'write_unknown')
-      return reread(id, parseRoutinePage, () => fallback(id))
-    },
+      const created = await reread(id, parseRoutinePage, () => fallback(id))
+      routineKnown.set(data.date, created)
+      return created
+    }),
     getRecentRoutines,
   }
 }

@@ -3,9 +3,15 @@ import { pushErrorToast } from './toastStore'
 
 /** Every failed mutation shows an error toast, so no write can fail silently. */
 export function createQueryClient() {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
     mutationCache: new MutationCache({
       onError: (error) => pushErrorToast(error),
+      // Also after a failed or unknown-outcome write: the page may have changed anyway.
+      onSettled: () => {
+        for (const key of ['trades', 'dashboard', 'routine']) {
+          void client.invalidateQueries({ queryKey: [key] })
+        }
+      },
     }),
     defaultOptions: {
       queries: {
@@ -14,4 +20,5 @@ export function createQueryClient() {
       },
     },
   })
+  return client
 }

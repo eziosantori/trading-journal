@@ -21,12 +21,13 @@ export interface McpLike {
 }
 
 export type McpErrorKind =
-  | 'unavailable'
-  | 'unauthorized'
-  | 'not_connected'
+  | 'unavailable' // connector missing in this view: nothing was sent
+  | 'access_lost' // access to the connector lost or denied (certain refusal)
+  | 'refused' // other certain refusal (bad request, rate limit, ...)
   | 'usage_limit'
   | 'write_unconfirmed'
   | 'write_unknown'
+  | 'duplicate'
   | 'tool_error'
 
 export class McpError extends Error {
@@ -35,6 +36,7 @@ export class McpError extends Error {
     readonly kind: McpErrorKind,
     readonly retryable = false,
     readonly code?: string,
+    readonly retryAfterMs?: number,
   ) {
     super(message)
     this.name = 'McpError'
@@ -48,44 +50,126 @@ export class NotImplementedError extends Error {
   }
 }
 
-// TODO(T7): exact authorization error codes are unverified; these are the plausible ones.
-const AUTH_CODES = new Set([
-  'unauthorized', 'forbidden', 'permission_denied', 'consent_denied',
-  'authorization_required', 'not_authorized', 'authz_denied',
+/**
+ * Codes from the runtime contract (0.2.111). The call was refused before the tool ran, so a
+ * write saved nothing. ACCESS_LOST ones also mean the viewer lost access to Notion: on a READ
+ * the shown data is removed.
+ */
+const ACCESS_LOST_CODES = new Set([
+  'needs_reauth', 'server_not_connected', 'selection_required', 'blocked_by_policy',
+  'approval_required', 'consent_required', 'user_changed', 'not_in_manifest', 'held_export',
+])
+const REFUSED_CODES = new Set([
+  'server_not_found', 'self_only', 'bad_request', 'rate_limited', 'not_granted',
+  'capability_disabled', 'capability_removed', 'transform_error',
 ])
 
-/** Maps a rejection from the runtime to an McpError. */
-export function mapError(e: unknown): McpError {
+const CHECK_NOTION = 'Controlla su Notion se il salvataggio è andato a buon fine prima di salvare di nuovo.'
+
+/** What happened and what to do, per code (Italian). `runtime` is the runtime's own message. */
+function refusalText(code: string, runtime: string): string {
+  switch (code) {
+    case 'needs_reauth':
+      return 'Notion non è più autorizzato: riconnettilo in claude.ai (Impostazioni → Connettori).'
+    case 'server_not_connected':
+      return 'Notion non è connesso: controlla in claude.ai (Impostazioni → Connettori).'
+    case 'selection_required':
+      return 'Hai più connettori Notion: scegli quale usare nella richiesta di claude.ai.'
+    case 'server_not_found':
+      return 'Il connettore Notion non esiste più: ricontrollalo in claude.ai (Impostazioni → Connettori).'
+    case 'not_in_manifest':
+      return 'Questa pagina non ha il permesso di usare Notion (rifiutato o disattivato): riaprila e consenti l\'accesso.'
+    case 'blocked_by_policy':
+      return 'Questa operazione su Notion non è disponibile per questa pagina (disattivata per te o dalla tua organizzazione).'
+    case 'approval_required':
+      return 'L\'operazione non è stata approvata: riprova e consenti la richiesta di claude.ai.'
+    case 'consent_required':
+      return 'Non hai consentito l\'accesso a Notion per questa pagina: riprova e consenti la richiesta.'
+    case 'user_changed':
+      return 'L\'account è cambiato: ricarica la pagina.'
+    case 'held_export':
+      return runtime || 'Notion non è utilizzabile da questa pagina in questo momento.'
+    case 'rate_limited':
+      return 'Troppe richieste a Notion: attendi qualche secondo e riprova.'
+    case 'not_granted':
+    case 'capability_disabled':
+    case 'capability_removed':
+      return 'Questa vista non può usare i connettori di claude.ai: aprila su claude.ai.'
+    default: // self_only, bad_request, transform_error: a bug in the page
+      return 'Richiesta a Notion non valida: è un errore dell\'app, riferiscilo a chi la mantiene.'
+  }
+}
+
+interface RuntimeError {
+  code?: unknown
+  message?: unknown
+  retryable?: unknown
+  retryAfterMs?: unknown
+  result?: unknown
+}
+
+function mentionsUsageLimit(o: RuntimeError): boolean {
+  let text = typeof o.message === 'string' ? o.message : ''
+  try { text += JSON.stringify(o.result ?? '') } catch { /* ignore */ }
+  return text.includes('usage_limit_reached')
+}
+
+/**
+ * Maps a rejection from the runtime to an McpError. For writes (`write: true`) an error that
+ * may have been applied becomes `write_unknown` and asks the user to check Notion.
+ */
+export function mapError(e: unknown, opts: { write?: boolean } = {}): McpError {
   if (e instanceof McpError) return e
-  const o = (e ?? {}) as { code?: unknown; message?: unknown; retryable?: unknown }
+  const o = (e && typeof e === 'object' ? e : {}) as RuntimeError
   const code = typeof o.code === 'string' ? o.code : undefined
-  const message = typeof o.message === 'string' ? o.message : 'Errore del connettore'
+  const runtime = typeof o.message === 'string' ? o.message : ''
   const retryable = o.retryable === true
-  if (code && AUTH_CODES.has(code)) return new McpError(message, 'unauthorized', false, code)
+  const retryAfterMs = typeof o.retryAfterMs === 'number' ? o.retryAfterMs : undefined
+  const write = opts.write === true
+
   // Workspace-wide quota of notion-query-data-sources (resets after ~25 min): never retry.
-  if (code === 'usage_limit_reached') {
+  if (code === 'usage_limit_reached' || (code === 'tool_error' && mentionsUsageLimit(o))) {
     return new McpError(
       'Limite di letture di Notion raggiunto per il workspace: riprova tra circa 25 minuti.',
       'usage_limit', false, code,
     )
   }
-  if (code === 'server_not_connected') return new McpError(message, 'not_connected', false, code)
-  return new McpError(message, 'tool_error', retryable, code)
+  const nothingSaved = write ? ' Non è stato salvato nulla.' : ''
+  if (code && ACCESS_LOST_CODES.has(code)) {
+    return new McpError(refusalText(code, runtime) + nothingSaved, 'access_lost', false, code)
+  }
+  if (code && REFUSED_CODES.has(code)) {
+    return new McpError(refusalText(code, runtime) + nothingSaved, 'refused', false, code)
+  }
+  if (write) {
+    // tool_error, server_unavailable, upstream_error, cancelled, response_too_large, unknown codes:
+    // the tool may have run.
+    const what = code === 'tool_error' ? (runtime || 'Errore di Notion.') : `Notion non ha dato una risposta definitiva (${code ?? 'errore'}).`
+    return new McpError(`${what} ${CHECK_NOTION}`, 'write_unknown', false, code)
+  }
+  return new McpError(runtime || 'Errore del connettore', 'tool_error', retryable, code, retryAfterMs)
 }
 
 // --- connector status (for the UI banner) ---
 
 export interface ConnectorStatus {
-  state: 'connecting' | 'ready' | 'unavailable' | 'unauthorized'
+  state: 'connecting' | 'ready' | 'unavailable' | 'access_lost'
   /** Epoch ms of the last successful call. */
   lastFetchedAt: number | null
+  /** Why access was lost (Italian, from `mapError`); set with `access_lost`. */
+  detail?: string | null
 }
 
-let status: ConnectorStatus = { state: 'connecting', lastFetchedAt: null }
+let status: ConnectorStatus = { state: 'connecting', lastFetchedAt: null, detail: null }
 const statusListeners = new Set<() => void>()
 const authLostListeners = new Set<() => void>()
 
+/** Bumped when access is lost and on "Riprova": a read started in an older epoch is stale. */
+let epoch = 0
+
 function setStatus(next: Partial<ConnectorStatus>): void {
+  if (next.state === 'access_lost' && status.state === 'access_lost') return // already lost: no new notification
+  if (next.state === 'access_lost') epoch++
   status = { ...status, ...next }
   statusListeners.forEach((l) => l())
 }
@@ -103,23 +187,31 @@ export function onAuthLost(l: () => void): () => void {
   return () => authLostListeners.delete(l)
 }
 
+/** "Riprova" after access was lost: back to the initial state so the UI renders and reads again. */
+export function retryConnector(): void {
+  epoch++
+  setStatus({ state: 'connecting', detail: null })
+}
+
 /** Test helper. */
 export function resetConnectorStatus(): void {
-  status = { state: 'connecting', lastFetchedAt: null }
+  epoch++
+  status = { state: 'connecting', lastFetchedAt: null, detail: null }
   statusListeners.forEach((l) => l())
 }
+
+const LOST_MESSAGE = 'L\'accesso a Notion non è disponibile: premi Riprova.'
 
 // --- client ---
 
 export interface McpClientOptions {
   /** Resolves the `mcp` namespace or null. Default: `claude.use("mcp")`. */
   resolve?: () => Promise<McpLike | null>
-  /** Max retries for retryable read errors. */
-  maxRetries?: number
-  /** Delay before a retry (ms). */
+  /**
+   * Delay before the single retry of a retryable read (ms). Default: `retryAfterMs` from the
+   * runtime, else a random 0.5-1 s.
+   */
   retryDelayMs?: number
-  /** Writes give up waiting after this long and report an unknown outcome. */
-  writeTimeoutMs?: number
 }
 
 async function defaultResolve(): Promise<McpLike | null> {
@@ -155,8 +247,6 @@ export interface McpClient {
   write(tool: string, input: unknown): Promise<unknown>
 }
 
-const CHECK_NOTION = 'Controlla su Notion se il salvataggio è andato a buon fine prima di salvare di nuovo.'
-
 /** Throws when a write result is not a plain success (async task or warnings). */
 export function assertWriteConfirmed(payload: unknown): void {
   const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
@@ -172,9 +262,6 @@ export function assertWriteConfirmed(payload: unknown): void {
 
 export function createMcpClient(opts: McpClientOptions = {}): McpClient {
   const resolve = opts.resolve ?? defaultResolve
-  const maxRetries = opts.maxRetries ?? 2
-  const retryDelayMs = opts.retryDelayMs ?? 500
-  const writeTimeoutMs = opts.writeTimeoutMs ?? 45_000
   let mcpPromise: Promise<McpLike | null> | null = null
 
   const getMcp = async (): Promise<McpLike> => {
@@ -188,59 +275,49 @@ export function createMcpClient(opts: McpClientOptions = {}): McpClient {
     return mcp
   }
 
-  const noteFailure = (err: McpError) => {
-    if (err.kind === 'unauthorized') {
-      setStatus({ state: 'unauthorized' })
-      authLostListeners.forEach((l) => l())
-    } else if (err.kind === 'not_connected') {
-      setStatus({ state: 'unavailable' })
-    }
-  }
-
   return {
+    /**
+     * Writes: no local timer (the runtime has its own ~130 s limit and waits for consent up to
+     * ~10 min) and never retried, even when `retryable`. A refused write does not touch the
+     * connector status: it must not remove data or the user's form.
+     */
     async write(tool, input) {
       const mcp = await getMcp() // unavailable → nothing was sent
-      let timer: ReturnType<typeof setTimeout> | undefined
       try {
-        const result = await Promise.race([
-          mcp.callTool(NOTION_SERVER, tool, input),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(
-              () => reject(new McpError(`Nessuna risposta da Notion. ${CHECK_NOTION}`, 'write_unknown')),
-              writeTimeoutMs,
-            )
-          }),
-        ])
+        const result = await mcp.callTool(NOTION_SERVER, tool, input)
         const payload = resultPayload(result)
         assertWriteConfirmed(payload)
-        setStatus({ state: 'ready', lastFetchedAt: Date.now() })
+        if (status.state !== 'access_lost') setStatus({ state: 'ready', lastFetchedAt: Date.now() })
         return payload
       } catch (e) {
-        const err = mapError(e)
-        noteFailure(err)
-        // Definite refusals keep their kind; anything else may have been applied.
-        const definite: McpErrorKind[] = ['unauthorized', 'not_connected', 'unavailable', 'usage_limit', 'write_unconfirmed', 'write_unknown']
-        if (definite.includes(err.kind)) throw err
-        throw new McpError(`${err.message} ${CHECK_NOTION}`, 'write_unknown', false, err.code)
-      } finally {
-        clearTimeout(timer)
+        throw mapError(e, { write: true })
       }
     },
 
+    /** Reads: at most one retry, only when the runtime stamped `retryable`. */
     async read(tool, input) {
-      let attempt = 0
+      let retried = false
+      const startedIn = epoch
       for (;;) {
+        // Access lost: fail at once, without calling the connector, until the user presses "Riprova".
+        if (status.state === 'access_lost') throw new McpError(status.detail ?? LOST_MESSAGE, 'access_lost')
         try {
           const mcp = await getMcp()
           const result = await mcp.callTool(NOTION_SERVER, tool, input)
+          // Started before access was lost (or before a retry) and ended after: stale, never cached.
+          if (epoch !== startedIn) throw new McpError(status.detail ?? LOST_MESSAGE, 'access_lost')
           setStatus({ state: 'ready', lastFetchedAt: Date.now() })
           return resultPayload(result)
         } catch (e) {
           const err = mapError(e)
-          noteFailure(err)
-          if (err.retryable && attempt < maxRetries) {
-            attempt++
-            await new Promise((r) => setTimeout(r, retryDelayMs))
+          if (err.kind === 'access_lost' && epoch === startedIn) {
+            setStatus({ state: 'access_lost', detail: err.message })
+            authLostListeners.forEach((l) => l())
+          }
+          if (err.retryable && !retried) {
+            retried = true
+            const wait = opts.retryDelayMs ?? Math.min(err.retryAfterMs ?? 500 + Math.random() * 500, 60_000)
+            await new Promise((r) => setTimeout(r, wait))
             continue
           }
           throw err

@@ -37,6 +37,36 @@ export function localDateString(d: Date = new Date()): string {
   return `${y}-${m}-${day}`
 }
 
+/**
+ * Calendar day (YYYY-MM-DD) of a trade date. Notion datetimes are UTC instants, so the local
+ * day is not the string prefix (a trade opened 00:30 in Rome is the previous day in UTC).
+ * Date-only values are returned unchanged. `timeZone` (IANA) exists for tests; by default
+ * the runtime's local zone is used, like `today`.
+ */
+export function localDateOf(value: string, timeZone?: string): string {
+  if (!value.includes('T')) return value.slice(0, 10)
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return value.slice(0, 10)
+  if (!timeZone) return localDateString(d)
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+}
+
+/** Trades opened on the local calendar day `day`. */
+export function tradesOnDay(trades: Trade[], day: string, timeZone?: string): Trade[] {
+  return trades.filter((t) => t.openDate != null && localDateOf(t.openDate, timeZone) === day)
+}
+
+/**
+ * Query range that surely contains every trade of the local day `day`, whatever the time zone
+ * and however the data source compares dates: one day each side. Filter the result with
+ * `tradesOnDay`.
+ */
+export function dayQueryRange(day: string): { from: string; to: string } {
+  const [y, m, d] = day.split('-').map(Number)
+  const shift = (n: number) => localDateString(new Date(y, m - 1, d + n, 12))
+  return { from: shift(-1), to: shift(1) }
+}
+
 /** Win rate (%) over closed trades that have a P&L; null when there are none. */
 export function computeWinRate(trades: Trade[]): number | null {
   const closed = trades.filter((t) => t.status === 'Closed' && t.pnl != null)
@@ -70,12 +100,13 @@ export function computeFtmoProgress(
   account: Account,
   trades: Trade[],
   today: string,
+  timeZone?: string,
 ): FtmoProgress | null {
   const isFunded = isFundedAccount(account)
   if (!account.startBalance) return null
   if (!account.profitTargetPct && !isFunded) return null
   const closedTrades = trades.filter((t) => t.status === 'Closed')
-  const todayTrades = trades.filter((t) => t.openDate?.startsWith(today) ?? false)
+  const todayTrades = tradesOnDay(trades, today, timeZone)
   const journalPnl = closedTrades.reduce((s, t) => s + (t.pnl ?? 0), 0)
   const totalPnl = isFunded ? account.balance - account.startBalance + journalPnl : journalPnl
   const todayPnl = todayTrades.reduce((s, t) => s + (t.pnl ?? 0), 0)
@@ -96,15 +127,16 @@ export function computeDashboard(
   account: Account,
   trades: Trade[],
   today: string,
+  timeZone?: string,
 ): DashboardStats {
-  const todayTrades = trades.filter((t) => t.openDate?.startsWith(today) ?? false)
+  const todayTrades = tradesOnDay(trades, today, timeZone)
   return {
     equityCurve: computeEquityCurve(account, trades, today),
     todayPnl: todayTrades.reduce((s, t) => s + (t.pnl ?? 0), 0),
     todayTradeCount: todayTrades.length,
     todayWinRate: computeWinRate(todayTrades),
     weeklyWinRate: computeWinRate(trades),
-    ftmoProgress: computeFtmoProgress(account, trades, today),
+    ftmoProgress: computeFtmoProgress(account, trades, today, timeZone),
     recentTrades: trades.slice(0, 5),
     ruleViolationsToday: 0, // TODO: calculate from DailyRoutines
   }

@@ -28,3 +28,25 @@ describe('failed mutations', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
+
+describe('cache after writes', () => {
+  async function run(mutationFn: () => Promise<unknown>) {
+    const client = createQueryClient()
+    for (const key of ['trades', 'dashboard', 'routine', 'accounts']) client.setQueryData([key, 'x'], 1)
+    await client.getMutationCache().build(client, { mutationFn }).execute(undefined).catch(() => undefined)
+    return (key: string) => client.getQueryState([key, 'x'])?.isInvalidated
+  }
+
+  it('invalidates trades, dashboard and routine even when the write failed', async () => {
+    const invalidated = await run(async () => { throw new Error('unknown outcome') })
+    expect(invalidated('trades')).toBe(true)
+    expect(invalidated('dashboard')).toBe(true)
+    expect(invalidated('routine')).toBe(true)
+    expect(invalidated('accounts')).toBe(false)
+  })
+
+  it('and after a successful one (routine counters change after a new trade)', async () => {
+    const invalidated = await run(async () => 'ok')
+    expect(invalidated('routine')).toBe(true)
+  })
+})

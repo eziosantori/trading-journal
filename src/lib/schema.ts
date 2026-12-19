@@ -89,6 +89,8 @@ export const TradeSchema = z.object({
   accountId: z.string().nullable(),
   instrumentId: z.string().nullable(),
   partialCloses: z.array(PartialCloseSchema).default([]),
+  /** Artifact runtime: PartialCloses text exists but could not be read. Closing is blocked. */
+  partialClosesInvalid: z.boolean().optional(),
 })
 
 export const CreateTradeSchema = z.object({

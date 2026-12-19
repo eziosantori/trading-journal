@@ -28,7 +28,10 @@ import { tradePnL } from '@/lib/calculations'
 import { tradesToCsv, csvFileName } from '@/lib/csv'
 import { pushErrorToast } from '@/lib/toastStore'
 import { cn, formatDate, formatDateTime } from '@/lib/utils'
-import type { Trade, PartialClose, CloseTradeRequest } from '@/lib/schema'
+import { InlineError } from '@/components/InlineError'
+import { PendingNotice } from '@/components/PendingNotice'
+import { prepareClose, remainingSize } from '@/lib/closeTrade'
+import type { Trade } from '@/lib/schema'
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -56,11 +59,6 @@ const DIRECTION_STYLES: Record<string, string> = {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-
-function remainingSize(trade: Trade): number {
-  const closed = trade.partialCloses.reduce((s, p) => s + p.size, 0)
-  return parseFloat((trade.size - closed).toFixed(6))
-}
 
 /** Local build: download the file. Artifact build: downloads are blocked, so copy to the clipboard. */
 async function exportCSV(trades: Trade[]): Promise<'downloaded' | 'copied'> {
@@ -112,8 +110,27 @@ function CloseModal({
 
   const isValid = nExit > 0 && nSize > 0 && nSize <= remaining + 0.00001
 
+  const blocked = trade.partialClosesInvalid === true
+
+  // The partial-closes history is rewritten as a whole: build it from a trade RE-READ now, never
+  // from the cached copy, and refuse (saving nothing) if it differs from what the user saw.
   const mutation = useMutation({
-    mutationFn: (req: CloseTradeRequest) => repository.closeTrade(trade.id, req),
+    mutationFn: async (input: { exitPrice: number; size: number }) => {
+      let fresh: Trade
+      try {
+        fresh = await repository.getTrade(trade.id)
+      } catch {
+        throw new Error('Impossibile rileggere il trade prima di salvare: non è stato salvato nulla. Riprova tra poco.')
+      }
+      const prepared = prepareClose(
+        trade,
+        fresh,
+        input,
+        (size, exit) => tradePnL(trade.direction, trade.entryPrice, exit, size, pipValue),
+      )
+      if (!prepared.ok) throw new Error(prepared.message)
+      return repository.closeTrade(trade.id, prepared.request)
+    },
     onSuccess: () => {
       onOpenChange(false)
       onSuccess()
@@ -121,21 +138,15 @@ function CloseModal({
   })
 
   function handleSubmit() {
-    if (!isValid) return
-    const newEntry: PartialClose = {
-      date: new Date().toISOString(),
-      size: nSize,
-      exitPrice: nExit,
-      pnl: thisPnL,
-    }
-    const updatedPartials = [...trade.partialCloses, newEntry]
-    mutation.mutate({
-      exitPrice: nExit,
-      size: nSize,
-      pnl: isFinalClose ? (totalPnlIfFinal ?? thisPnL) : thisPnL,
-      isFinalClose,
-      partialCloses: updatedPartials,
-    })
+    if (!isValid || blocked) return
+    mutation.mutate({ exitPrice: nExit, size: nSize })
+  }
+
+  // The list refreshes after a failed save (global invalidation): follow the new remaining size.
+  const [seenRemaining, setSeenRemaining] = useState(remaining)
+  if (seenRemaining !== remaining) {
+    setSeenRemaining(remaining)
+    setCloseSize(String(remaining))
   }
 
   // Reset form when trade changes
@@ -219,7 +230,7 @@ function CloseModal({
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={!isValid || mutation.isPending}
+            disabled={!isValid || blocked || mutation.isPending}
             className={cn(
               'w-full rounded-md py-2.5 text-sm font-medium transition-opacity',
               'disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90',
@@ -234,6 +245,11 @@ function CloseModal({
                 ? 'Chiudi trade ✓'
                 : 'Chiudi parzialmente →'}
           </button>
+          {blocked && (
+            <InlineError error={new Error('Lo storico delle chiusure parziali di questo trade non è leggibile: non lo sovrascrivo. Correggilo su Notion.')} />
+          )}
+          <InlineError error={mutation.error} />
+          <PendingNotice pending={mutation.isPending} />
         </div>
       </DialogContent>
     </Dialog>
