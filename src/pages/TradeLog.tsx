@@ -25,6 +25,8 @@ import { useInstruments } from '@/hooks/useInstruments'
 import { useUIStore, useLocale } from '@/stores/uiStore'
 import { repository } from '@/lib/repository'
 import { tradePnL } from '@/lib/calculations'
+import { tradesToCsv, csvFileName } from '@/lib/csv'
+import { pushErrorToast } from '@/lib/toastStore'
 import { cn, formatDate, formatDateTime } from '@/lib/utils'
 import type { Trade, PartialClose, CloseTradeRequest } from '@/lib/schema'
 
@@ -60,29 +62,20 @@ function remainingSize(trade: Trade): number {
   return parseFloat((trade.size - closed).toFixed(6))
 }
 
-function exportCSV(trades: Trade[]) {
-  const headers = [
-    'Date', 'Name', 'Direction', 'Setup', 'Status',
-    'Entry', 'Exit', 'SL', 'TP', 'Size',
-    'P&L', 'Risk%', 'R:R', 'Checklist', 'Mistakes',
-  ]
-  const rows = trades.map((t) => [
-    t.openDate ? new Date(t.openDate).toISOString().split('T')[0] : '',
-    t.name, t.direction, t.setupType ?? '', t.status,
-    t.entryPrice, t.exitPrice ?? '', t.sl ?? '', t.tp ?? '', t.size,
-    t.pnl ?? '', t.riskPercent ?? '', t.rrRatio ?? '',
-    t.checklistScore ?? '', t.mistakes.join(' | '),
-  ])
-  const csv = [headers, ...rows]
-    .map((row) => row.map((v) => `"${v}"`).join(','))
-    .join('\n')
-  const blob = new Blob([csv], { type: 'text/csv' })
+/** Local build: download the file. Artifact build: downloads are blocked, so copy to the clipboard. */
+async function exportCSV(trades: Trade[]): Promise<'downloaded' | 'copied'> {
+  if (import.meta.env.VITE_RUNTIME === 'artifact') {
+    await navigator.clipboard.writeText(tradesToCsv(trades, { safe: true }))
+    return 'copied'
+  }
+  const blob = new Blob([tradesToCsv(trades)], { type: 'text/csv' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `trades-${new Date().toISOString().split('T')[0]}.csv`
+  a.download = csvFileName()
   a.click()
   URL.revokeObjectURL(url)
+  return 'downloaded'
 }
 
 // ── Close Modal ────────────────────────────────────────────────────────────
@@ -420,12 +413,15 @@ function TradeRow({
 
 // ── Main component ─────────────────────────────────────────────────────────
 
+const isArtifact = import.meta.env.VITE_RUNTIME === 'artifact'
+
 export default function TradeLog() {
   const activeAccountId = useUIStore((s) => s.activeAccountId)
   const queryClient = useQueryClient()
 
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [csvCopied, setCsvCopied] = useState(false)
   const [statusFilter, setStatusFilter] = useState('All')
   const [directionFilter, setDirectionFilter] = useState('All')
   const [setupFilter, setSetupFilter] = useState('All')
@@ -486,9 +482,26 @@ export default function TradeLog() {
           <Button variant="ghost" size="icon" onClick={() => refetch()} disabled={isLoading} title="Refresh">
             <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => filtered.length > 0 && exportCSV(filtered)} disabled={filtered.length === 0}>
+          <Button
+            variant="outline"
+            size="sm"
+            title={isArtifact ? 'Copia il CSV negli appunti' : 'Scarica il CSV'}
+            onClick={() => {
+              if (filtered.length === 0) return
+              exportCSV(filtered)
+                .then((r) => {
+                  if (r !== 'copied') return
+                  setCsvCopied(true)
+                  setTimeout(() => setCsvCopied(false), 3000)
+                })
+                .catch((e) =>
+                  pushErrorToast(new Error(`Impossibile copiare il CSV negli appunti: ${e instanceof Error ? e.message : String(e)}`)),
+                )
+            }}
+            disabled={filtered.length === 0}
+          >
             <Download size={14} className="mr-1.5" />
-            CSV
+            {csvCopied ? 'Copiato negli appunti' : isArtifact ? 'Copia CSV' : 'CSV'}
           </Button>
           <Button size="sm" asChild>
             <Link to="/log-trade">+ Log Trade</Link>
