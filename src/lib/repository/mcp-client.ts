@@ -164,7 +164,12 @@ let status: ConnectorStatus = { state: 'connecting', lastFetchedAt: null, detail
 const statusListeners = new Set<() => void>()
 const authLostListeners = new Set<() => void>()
 
+/** Bumped when access is lost and on "Riprova": a read started in an older epoch is stale. */
+let epoch = 0
+
 function setStatus(next: Partial<ConnectorStatus>): void {
+  if (next.state === 'access_lost' && status.state === 'access_lost') return // already lost: no new notification
+  if (next.state === 'access_lost') epoch++
   status = { ...status, ...next }
   statusListeners.forEach((l) => l())
 }
@@ -184,14 +189,18 @@ export function onAuthLost(l: () => void): () => void {
 
 /** "Riprova" after access was lost: back to the initial state so the UI renders and reads again. */
 export function retryConnector(): void {
+  epoch++
   setStatus({ state: 'connecting', detail: null })
 }
 
 /** Test helper. */
 export function resetConnectorStatus(): void {
+  epoch++
   status = { state: 'connecting', lastFetchedAt: null, detail: null }
   statusListeners.forEach((l) => l())
 }
+
+const LOST_MESSAGE = 'L\'accesso a Notion non è disponibile: premi Riprova.'
 
 // --- client ---
 
@@ -278,7 +287,7 @@ export function createMcpClient(opts: McpClientOptions = {}): McpClient {
         const result = await mcp.callTool(NOTION_SERVER, tool, input)
         const payload = resultPayload(result)
         assertWriteConfirmed(payload)
-        setStatus({ state: 'ready', lastFetchedAt: Date.now() })
+        if (status.state !== 'access_lost') setStatus({ state: 'ready', lastFetchedAt: Date.now() })
         return payload
       } catch (e) {
         throw mapError(e, { write: true })
@@ -288,15 +297,20 @@ export function createMcpClient(opts: McpClientOptions = {}): McpClient {
     /** Reads: at most one retry, only when the runtime stamped `retryable`. */
     async read(tool, input) {
       let retried = false
+      const startedIn = epoch
       for (;;) {
+        // Access lost: fail at once, without calling the connector, until the user presses "Riprova".
+        if (status.state === 'access_lost') throw new McpError(status.detail ?? LOST_MESSAGE, 'access_lost')
         try {
           const mcp = await getMcp()
           const result = await mcp.callTool(NOTION_SERVER, tool, input)
+          // Started before access was lost (or before a retry) and ended after: stale, never cached.
+          if (epoch !== startedIn) throw new McpError(status.detail ?? LOST_MESSAGE, 'access_lost')
           setStatus({ state: 'ready', lastFetchedAt: Date.now() })
           return resultPayload(result)
         } catch (e) {
           const err = mapError(e)
-          if (err.kind === 'access_lost') {
+          if (err.kind === 'access_lost' && epoch === startedIn) {
             setStatus({ state: 'access_lost', detail: err.message })
             authLostListeners.forEach((l) => l())
           }

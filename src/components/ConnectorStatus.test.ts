@@ -60,3 +60,54 @@ describe('AccountName (sidebar)', () => {
     expect(screen.queryByText('Conto Demo')).not.toBeNull()
   })
 })
+
+describe('access lost with real QueryClient, observers and a connector that always refuses', () => {
+  it('stays bounded and stable, then recovers data and name after Riprova', async () => {
+    const mem = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+    })
+    const { default: AccountName } = await import('./AccountName')
+    const { useUIStore } = await import('@/stores/uiStore')
+    const { useQuery } = await import('@tanstack/react-query')
+    useUIStore.setState({ activeAccountId: 'acc1' })
+    let refuse = false
+    const calls = vi.fn()
+    const mcp = createMcpClient({
+      resolve: async () => ({
+        callTool: async () => {
+          calls()
+          if (refuse) throw { code: 'needs_reauth', message: 'x' }
+          return { payload: [{ id: 'acc1', name: 'Conto Demo' }] }
+        },
+      }),
+      retryDelayMs: 0,
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const Data = () => {
+      const q = useQuery({ queryKey: ['accounts'], queryFn: () => mcp.read('t', {}) as Promise<{ name: string }[]> })
+      return h('p', null, q.data ? q.data[0].name + ' (dati)' : 'nessun dato')
+    }
+    // the same key is used by the sidebar's useAccounts(): it reads through the repository, so route it here
+    const { repository } = await import('@/lib/repository')
+    vi.spyOn(repository, 'getAccounts').mockImplementation(() => mcp.read('t', {}) as never)
+    render(h(QueryClientProvider, { client: qc }, h('div', null, h(AccountName), h(ConnectorStatus, null, h(Data)))))
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(screen.queryAllByText(/Conto Demo/).length).toBeGreaterThan(0)
+
+    refuse = true
+    calls.mockClear()
+    await act(async () => { await qc.refetchQueries({ queryKey: ['accounts'] }).catch(() => {}); await new Promise((r) => setTimeout(r, 100)) })
+    expect(screen.queryByText(/Conto Demo/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Riprova' })).not.toBeNull()
+    const settled = calls.mock.calls.length
+    expect(settled).toBeLessThanOrEqual(3)
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)) })
+    expect(calls.mock.calls.length).toBe(settled) // no loop
+
+    refuse = false
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(screen.queryAllByText(/Conto Demo/).length).toBeGreaterThan(0)
+  })
+})

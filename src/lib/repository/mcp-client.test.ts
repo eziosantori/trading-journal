@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   createMcpClient, McpError, mapError, resultPayload, getConnectorStatus,
-  resetConnectorStatus, retryConnector, onAuthLost, type McpLike,
+  resetConnectorStatus, retryConnector, onAuthLost, type McpLike, type McpCallResult,
 } from './mcp-client'
 
 const fake = (callTool: McpLike['callTool']) => ({ resolve: async () => ({ callTool }), retryDelayMs: 0 })
@@ -162,5 +162,50 @@ describe('mcp-client writes', () => {
   it('connector unavailable: nothing was sent', async () => {
     const c = createMcpClient({ resolve: async () => null })
     await expect(c.write('t', {})).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+})
+
+describe('after access is lost', () => {
+  const lost = (): Promise<McpCallResult> => Promise.reject({ code: 'needs_reauth', message: 'x' })
+
+  it('reads fail at once without calling the connector, listeners notified once, until retryConnector', async () => {
+    const call = vi.fn<McpLike['callTool']>(lost)
+    const listener = vi.fn()
+    const off = onAuthLost(listener)
+    const c = createMcpClient(fake(call))
+    await expect(c.read('t', {})).rejects.toMatchObject({ kind: 'access_lost' })
+    await expect(c.read('t', {})).rejects.toMatchObject({ kind: 'access_lost' })
+    await expect(c.read('t', {})).rejects.toMatchObject({ kind: 'access_lost' })
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+    call.mockResolvedValue({ payload: 7 })
+    retryConnector()
+    expect(await c.read('t', {})).toBe(7)
+    expect(getConnectorStatus().state).toBe('ready')
+    off()
+  })
+
+  it('a read started before the loss and finished after neither returns data nor restores "ready"', async () => {
+    let finish!: (v: McpCallResult) => void
+    const slow = createMcpClient(fake(() => new Promise((r) => { finish = r })))
+    const lateRead = slow.read('t', {})
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    await expect(createMcpClient(fake(lost)).read('t', {})).rejects.toMatchObject({ kind: 'access_lost' })
+    finish({ payload: 'old data' })
+    await expect(lateRead).rejects.toMatchObject({ kind: 'access_lost' })
+    expect(getConnectorStatus().state).toBe('access_lost')
+  })
+
+  it('a read started after "Riprova" does succeed', async () => {
+    await createMcpClient(fake(lost)).read('t', {}).catch(() => {})
+    retryConnector()
+    expect(await createMcpClient(fake(async () => ({ payload: 1 }))).read('t', {})).toBe(1)
+    expect(getConnectorStatus().state).toBe('ready')
+  })
+
+  it('a successful write does not clear the access_lost state', async () => {
+    await createMcpClient(fake(lost)).read('t', {}).catch(() => {})
+    await createMcpClient(fake(async () => ({ payload: { ok: 1 } }))).write('t', {})
+    expect(getConnectorStatus().state).toBe('access_lost')
   })
 })
