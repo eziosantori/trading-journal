@@ -23,10 +23,15 @@ import { PnL } from '@/components/PnL'
 import { useTrades } from '@/hooks/useTrades'
 import { useInstruments } from '@/hooks/useInstruments'
 import { useUIStore, useLocale } from '@/stores/uiStore'
-import { closeTrade } from '@/lib/api'
+import { repository } from '@/lib/repository'
 import { tradePnL } from '@/lib/calculations'
-import { cn, formatDate, formatDateTime, formatCurrency } from '@/lib/utils'
-import type { Trade, PartialClose, CloseTradeRequest } from '@/lib/schema'
+import { tradesToCsv, csvFileName } from '@/lib/csv'
+import { pushErrorToast } from '@/lib/toastStore'
+import { cn, formatDate, formatDateTime } from '@/lib/utils'
+import { InlineError } from '@/components/InlineError'
+import { PendingNotice } from '@/components/PendingNotice'
+import { prepareClose, remainingSize } from '@/lib/closeTrade'
+import type { Trade } from '@/lib/schema'
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -55,34 +60,20 @@ const DIRECTION_STYLES: Record<string, string> = {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-function remainingSize(trade: Trade): number {
-  const closed = trade.partialCloses.reduce((s, p) => s + p.size, 0)
-  return parseFloat((trade.size - closed).toFixed(6))
-}
-
-function exportCSV(trades: Trade[]) {
-  const headers = [
-    'Date', 'Name', 'Direction', 'Setup', 'Status',
-    'Entry', 'Exit', 'SL', 'TP', 'Size',
-    'P&L', 'Risk%', 'R:R', 'Checklist', 'Mistakes',
-  ]
-  const rows = trades.map((t) => [
-    t.openDate ? new Date(t.openDate).toISOString().split('T')[0] : '',
-    t.name, t.direction, t.setupType ?? '', t.status,
-    t.entryPrice, t.exitPrice ?? '', t.sl ?? '', t.tp ?? '', t.size,
-    t.pnl ?? '', t.riskPercent ?? '', t.rrRatio ?? '',
-    t.checklistScore ?? '', t.mistakes.join(' | '),
-  ])
-  const csv = [headers, ...rows]
-    .map((row) => row.map((v) => `"${v}"`).join(','))
-    .join('\n')
-  const blob = new Blob([csv], { type: 'text/csv' })
+/** Local build: download the file. Artifact build: downloads are blocked, so copy to the clipboard. */
+async function exportCSV(trades: Trade[]): Promise<'downloaded' | 'copied'> {
+  if (import.meta.env.VITE_RUNTIME === 'artifact') {
+    await navigator.clipboard.writeText(tradesToCsv(trades, { safe: true }))
+    return 'copied'
+  }
+  const blob = new Blob([tradesToCsv(trades)], { type: 'text/csv' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `trades-${new Date().toISOString().split('T')[0]}.csv`
+  a.download = csvFileName()
   a.click()
   URL.revokeObjectURL(url)
+  return 'downloaded'
 }
 
 // ── Close Modal ────────────────────────────────────────────────────────────
@@ -119,8 +110,27 @@ function CloseModal({
 
   const isValid = nExit > 0 && nSize > 0 && nSize <= remaining + 0.00001
 
+  const blocked = trade.partialClosesInvalid === true
+
+  // The partial-closes history is rewritten as a whole: build it from a trade RE-READ now, never
+  // from the cached copy, and refuse (saving nothing) if it differs from what the user saw.
   const mutation = useMutation({
-    mutationFn: (req: CloseTradeRequest) => closeTrade(trade.id, req),
+    mutationFn: async (input: { exitPrice: number; size: number }) => {
+      let fresh: Trade
+      try {
+        fresh = await repository.getTrade(trade.id)
+      } catch {
+        throw new Error('Impossibile rileggere il trade prima di salvare: non è stato salvato nulla. Riprova tra poco.')
+      }
+      const prepared = prepareClose(
+        trade,
+        fresh,
+        input,
+        (size, exit) => tradePnL(trade.direction, trade.entryPrice, exit, size, pipValue),
+      )
+      if (!prepared.ok) throw new Error(prepared.message)
+      return repository.closeTrade(trade.id, prepared.request)
+    },
     onSuccess: () => {
       onOpenChange(false)
       onSuccess()
@@ -128,21 +138,15 @@ function CloseModal({
   })
 
   function handleSubmit() {
-    if (!isValid) return
-    const newEntry: PartialClose = {
-      date: new Date().toISOString(),
-      size: nSize,
-      exitPrice: nExit,
-      pnl: thisPnL,
-    }
-    const updatedPartials = [...trade.partialCloses, newEntry]
-    mutation.mutate({
-      exitPrice: nExit,
-      size: nSize,
-      pnl: isFinalClose ? (totalPnlIfFinal ?? thisPnL) : thisPnL,
-      isFinalClose,
-      partialCloses: updatedPartials,
-    })
+    if (!isValid || blocked) return
+    mutation.mutate({ exitPrice: nExit, size: nSize })
+  }
+
+  // The list refreshes after a failed save (global invalidation): follow the new remaining size.
+  const [seenRemaining, setSeenRemaining] = useState(remaining)
+  if (seenRemaining !== remaining) {
+    setSeenRemaining(remaining)
+    setCloseSize(String(remaining))
   }
 
   // Reset form when trade changes
@@ -226,7 +230,7 @@ function CloseModal({
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={!isValid || mutation.isPending}
+            disabled={!isValid || blocked || mutation.isPending}
             className={cn(
               'w-full rounded-md py-2.5 text-sm font-medium transition-opacity',
               'disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90',
@@ -241,10 +245,11 @@ function CloseModal({
                 ? 'Chiudi trade ✓'
                 : 'Chiudi parzialmente →'}
           </button>
-
-          {mutation.isError && (
-            <p className="text-xs text-red-400">{(mutation.error as Error).message}</p>
+          {blocked && (
+            <InlineError error={new Error('Lo storico delle chiusure parziali di questo trade non è leggibile: non lo sovrascrivo. Correggilo su Notion.')} />
           )}
+          <InlineError error={mutation.error} />
+          <PendingNotice pending={mutation.isPending} />
         </div>
       </DialogContent>
     </Dialog>
@@ -312,7 +317,7 @@ function TradeRow({
         </div>
 
         <div className="self-center text-right font-mono tabular-nums text-xs text-muted-foreground">
-          {trade.riskPercent != null ? `${trade.riskPercent.toFixed(1)}%` : '—'}
+          {trade.riskPercent != null ? `${trade.riskPercent.toFixed(2)}%` : '—'}
         </div>
 
         <div className="self-center text-right font-mono tabular-nums text-xs text-muted-foreground">
@@ -424,12 +429,15 @@ function TradeRow({
 
 // ── Main component ─────────────────────────────────────────────────────────
 
+const isArtifact = import.meta.env.VITE_RUNTIME === 'artifact'
+
 export default function TradeLog() {
   const activeAccountId = useUIStore((s) => s.activeAccountId)
   const queryClient = useQueryClient()
 
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [csvCopied, setCsvCopied] = useState(false)
   const [statusFilter, setStatusFilter] = useState('All')
   const [directionFilter, setDirectionFilter] = useState('All')
   const [setupFilter, setSetupFilter] = useState('All')
@@ -490,9 +498,26 @@ export default function TradeLog() {
           <Button variant="ghost" size="icon" onClick={() => refetch()} disabled={isLoading} title="Refresh">
             <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => filtered.length > 0 && exportCSV(filtered)} disabled={filtered.length === 0}>
+          <Button
+            variant="outline"
+            size="sm"
+            title={isArtifact ? 'Copia il CSV negli appunti' : 'Scarica il CSV'}
+            onClick={() => {
+              if (filtered.length === 0) return
+              exportCSV(filtered)
+                .then((r) => {
+                  if (r !== 'copied') return
+                  setCsvCopied(true)
+                  setTimeout(() => setCsvCopied(false), 3000)
+                })
+                .catch((e) =>
+                  pushErrorToast(new Error(`Impossibile copiare il CSV negli appunti: ${e instanceof Error ? e.message : String(e)}`)),
+                )
+            }}
+            disabled={filtered.length === 0}
+          >
             <Download size={14} className="mr-1.5" />
-            CSV
+            {csvCopied ? 'Copiato negli appunti' : isArtifact ? 'Copia CSV' : 'CSV'}
           </Button>
           <Button size="sm" asChild>
             <Link to="/log-trade">+ Log Trade</Link>

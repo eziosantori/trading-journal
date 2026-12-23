@@ -1,17 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { getTrades } from '@/lib/api'
-
-interface TradeFilters {
-  accountId?: string
-  instrument?: string
-  from?: string
-  to?: string
-}
+import { repository } from '@/lib/repository'
+import type { TradeFilters } from '@/lib/repository'
 
 export function useTrades(filters?: TradeFilters) {
   return useQuery({
     queryKey: ['trades', filters],
-    queryFn: () => getTrades(filters),
+    queryFn: () => repository.getTrades(filters),
     staleTime: 2 * 60 * 1000,
   })
 }

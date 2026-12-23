@@ -4,7 +4,12 @@ import {
   Check, LineChart, Save, Clock, Pencil, X,
 } from 'lucide-react'
 import { useTodayRoutine, useUpdateRoutine, useRecentRoutines } from '@/hooks/useRoutine'
-import { tradeGuardStatus, type GuardStatus } from '@/lib/routine'
+import { useQueryClient } from '@tanstack/react-query'
+import { tradeGuardStatus, isRoutineDateStale, type GuardStatus } from '@/lib/routine'
+import { localDateString } from '@/lib/stats'
+import { pushErrorToast } from '@/lib/toastStore'
+import { InlineError } from '@/components/InlineError'
+import { PendingNotice } from '@/components/PendingNotice'
 import { useLocale } from '@/stores/uiStore'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -37,9 +42,10 @@ export default function Routine() {
   const locale = useLocale()
   const { data, isLoading } = useTodayRoutine()
   const update = useUpdateRoutine()
+  const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<'today' | 'history'>('today')
 
-  const date = data?.date ?? new Date().toISOString().split('T')[0]
+  const date = data?.date ?? localDateString()
   const routine = data?.routine ?? null
   const tradesToday = data?.tradesToday ?? 0
   const limit = data?.dailyTradeLimit ?? 3
@@ -77,10 +83,20 @@ export default function Routine() {
     weekday: 'long', day: 'numeric', month: 'long',
   })
 
-  function toggleMorning() { update.mutate({ date, morningReviewDone: !routine?.morningReviewDone }) }
-  function toggleEvening() { update.mutate({ date, eveningJournalDone: !routine?.eveningJournalDone }) }
-  function setEmotion(e: Emotion) { update.mutate({ date, emotionAvg: e }) }
-  function setBias(b: MarketBias) { update.mutate({ date, marketBias: b }) }
+  // Never write on yesterday's page left open past midnight: re-read instead.
+  function write(patch: UpdateRoutine) {
+    if (isRoutineDateStale(data?.date, localDateString())) {
+      pushErrorToast('Il giorno è cambiato: ricarico la routine. Non è stato salvato nulla.')
+      void queryClient.invalidateQueries({ queryKey: ['routine'] })
+      return
+    }
+    update.mutate(patch)
+  }
+
+  function toggleMorning() { write({ date, morningReviewDone: !routine?.morningReviewDone }) }
+  function toggleEvening() { write({ date, eveningJournalDone: !routine?.eveningJournalDone }) }
+  function setEmotion(e: Emotion) { write({ date, emotionAvg: e }) }
+  function setBias(b: MarketBias) { write({ date, marketBias: b }) }
 
   function saveAll() {
     const patch: UpdateRoutine = { date }
@@ -89,7 +105,7 @@ export default function Routine() {
     if (scenarios.a !== (routine?.marketScenarioA ?? '')) patch.marketScenarioA = scenarios.a
     if (scenarios.b !== (routine?.marketScenarioB ?? '')) patch.marketScenarioB = scenarios.b
     if (scenarios.c !== (routine?.marketScenarioC ?? '')) patch.marketScenarioC = scenarios.c
-    update.mutate(patch)
+    write(patch)
   }
 
   if (isLoading) {
@@ -199,6 +215,7 @@ export default function Routine() {
                     type="button"
                     data-on={routine?.marketBias === b.value}
                     onClick={() => setBias(b.value)}
+                    disabled={update.isPending}
                     className={cn(
                       'px-3 py-2 rounded-md text-sm font-medium border border-input text-muted-foreground transition-colors hover:bg-accent',
                       b.cls,
@@ -242,6 +259,7 @@ export default function Routine() {
                   key={e}
                   type="button"
                   onClick={() => setEmotion(e)}
+                  disabled={update.isPending}
                   className={cn(
                     'px-3 py-1.5 rounded-md text-sm border transition-colors',
                     routine?.emotionAvg === e
@@ -264,6 +282,9 @@ export default function Routine() {
               placeholder="Appunti della giornata, osservazioni di mercato, idee..."
             />
           </div>
+
+          <InlineError error={update.error} />
+          <PendingNotice pending={update.isPending} />
 
           {/* Save bar */}
           <div
@@ -293,7 +314,7 @@ export default function Routine() {
   )
 }
 
-function HistoryTab({ locale }: { locale: string }) {
+function HistoryTab({ locale }: { locale: string | undefined }) {
   const { data: routines, isLoading } = useRecentRoutines(7)
 
   if (isLoading) {
@@ -323,7 +344,7 @@ function HistoryTab({ locale }: { locale: string }) {
   )
 }
 
-function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: string }) {
+function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: string | undefined }) {
   const update = useUpdateRoutine()
   const [isEditing, setIsEditing] = useState(false)
   const [note, setNote] = useState(r.dailyNote ?? '')
@@ -446,6 +467,8 @@ function HistoryCard({ routine: r, locale }: { routine: DailyRoutine; locale: st
               {update.isPending ? 'Salvataggio…' : 'Salva'}
             </button>
           </div>
+          <InlineError error={update.error} />
+          <PendingNotice pending={update.isPending} />
         </div>
       ) : (
         (r.dailyNote || r.eveningNote) ? (

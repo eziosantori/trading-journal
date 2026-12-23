@@ -9,6 +9,7 @@
     "dev:web": "vite --port ${PORT:-5173}",
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc -b && vite build",
+    "build:artifact": "tsc -b && vite build --mode artifact",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",

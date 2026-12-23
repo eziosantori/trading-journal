@@ -5,6 +5,23 @@
 
 ---
 
+## Artifact port (claude.ai) — branch `feat/claude-artifact-runtime`
+
+Plan, decisions and log: `docs/artifact-port/PLAN.md`. Formats checked against the real connector: `docs/artifact-port/SPIKE.md`. Route inventory: `docs/artifact-port/MAPPING.md`.
+
+| Area | State |
+|---|---|
+| Two runtimes (`VITE_RUNTIME`) | Done: local Hono backend and the artifact (Notion connector) share one UI through `JournalRepository` |
+| Reads via connector | Done: trades, accounts, instruments, dashboard, routines (pagination, full-URL relation filters) |
+| Writes via connector | Done for trades (create, update, partial/final close) and the daily routine; routine writes not yet tried live |
+| Not ported | Rules read, account/instrument create/update, image upload (see MAPPING.md "Non portabile") |
+| CSV export | Local: download. Artifact: copy to clipboard |
+| Known limits | Notion query quota shared by the workspace (no polling in the artifact); routine find-then-create is not atomic; writes are never retried |
+
+Build and check: `npm run build` (local), `npm run build:artifact` (artifact, `dist-artifact/`), `npx vitest run`, `npm run lint`.
+
+---
+
 ## Phase Summary
 
 | Phase | Status | Description |
@@ -33,7 +50,7 @@
 - [ ] Create **WeeklyReviews** database
 - [x] Notion integration token obtained
 - [x] All 6 database IDs in `.env`
-- [ ] Replace sample data: real FTMO #7489666 account + US100/XAUUSD instruments
+- [ ] Replace sample data: real FTMO account + US100/XAUUSD instruments
 
 ### Backend (server/)
 - [x] `server/notion/client.ts`

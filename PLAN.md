@@ -6,7 +6,7 @@
 
 Personal web app to track the FTMO challenge, manage risk, and reinforce trading discipline.
 
-**User:** Ezio — FTMO Challenge #7489666 — ~$193,564
+**User:** single trader on a prop-firm challenge account
 **Style:** Swing trading on 1h timeframe, focus on US100 and Gold
 **Key problems:** Overtrading (max 3 trades/day), revenge trading, too many instruments (max 2)
 
@@ -215,7 +215,7 @@ Supported setups (hardcoded v1):
 
 ---
 
-## Trading Rules (Ezio defaults)
+## Trading Rules (defaults)
 
 Stored in the Notion `Rules` database:
 
@@ -265,7 +265,7 @@ NOTION_DB_WEEKLY_REVIEWS=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 # Phase 2 — add (Vercel environment variables)
 GOOGLE_CLIENT_ID=xxxxxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=xxxxxxx
-ALLOWED_EMAIL=ezio@gmail.com   # only this Google account can log in
+ALLOWED_EMAIL=you@example.com   # only this Google account can log in
 AUTH_SECRET=xxxxxxx            # used to sign the JWT session cookie
 ```
 
@@ -314,7 +314,7 @@ AUTH_SECRET=xxxxxxx            # used to sign the JWT session cookie
 - [ ] Add missing properties to Trades (see `docs/NOTION-SCHEMA.md`)
 - [ ] Add missing properties to Journals/Accounts
 - [ ] Add ATR14 + ATRUpdatedAt to Instruments
-- [ ] Create Rules database with Ezio's 10 default rules
+- [ ] Create Rules database with the 10 default rules
 - [ ] Create DailyRoutines database
 - [ ] Create WeeklyReviews database
 
@@ -353,7 +353,7 @@ AUTH_SECRET=xxxxxxx            # used to sign the JWT session cookie
 - [ ] Convert Hono server to Vercel Edge Functions (or use `@hono/vercel`)
 - [ ] Create Google OAuth 2.0 Client ID in Google Cloud Console
 - [ ] Add `@hono/oauth-providers` and implement Google OAuth flow
-- [ ] Whitelist Ezio's Google email via `ALLOWED_EMAIL` env var
+- [ ] Whitelist the owner's Google email via `ALLOWED_EMAIL` env var
 - [ ] Add JWT session middleware for subsequent requests (after Google callback)
 - [ ] Configure all environment variables in Vercel dashboard
 - [ ] Configure `VITE_API_URL` to point to Vercel in production
@@ -412,4 +412,4 @@ Add an expandable checklist panel to the Risk Calculator page. Rationale: the us
 ---
 
 *Created: 2026-02-21 | Updated: 2026-03-05*
-*For: Ezio — FTMO Challenge*
+*For: FTMO Challenge*

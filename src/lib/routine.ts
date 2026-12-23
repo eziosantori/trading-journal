@@ -67,3 +67,11 @@ export function computeStreak(routines: DailyRoutine[], today: string): number {
   }
   return streak
 }
+
+/**
+ * The page was read for `readDate` but the local day has changed since: writing would land
+ * on yesterday's routine page.
+ */
+export function isRoutineDateStale(readDate: string | undefined, today: string): boolean {
+  return readDate !== undefined && readDate !== today
+}
