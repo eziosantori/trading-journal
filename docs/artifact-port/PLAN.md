@@ -71,7 +71,7 @@ I file toccati dai task della stessa ondata non si sovrappongono (vedi "File" in
 ## Quality gate (ogni task, prima della PR)
 
 ```bash
-export PATH="/Users/esantori/.local/share/mise/shims:$PATH"
+export PATH="$HOME/.local/share/mise/shims:$PATH"
 npx vitest run          # baseline: 160 test verdi dopo l'ondata 2 (85 all'inizio); nessuno può diventare rosso
 npx tsc -b              # nessun errore di tipi
 npm run lint            # nessun errore nuovo
@@ -139,7 +139,7 @@ Nessuna chiamata a host esterni oltre ai CDN ammessi. `capabilities.json`:
 **Fatto quando:** le due build passano; `dist-artifact/index.html` usa solo path relativi.
 
 ### T7 — Verifica in sola lettura (coordinatore)
-Aggiorna l'artifact di prova (`https://claude.ai/artifact/NAayS4u71CBxZhE8CfEa6V`) con `dist-artifact/`, dichiara le capability, tu apri la pagina e dai il consenso.
+Aggiorna l'artifact di prova con `dist-artifact/`, dichiara le capability, tu apri la pagina e dai il consenso.
 Checklist: dashboard, trade log, filtri per account e date, banner con connettore staccato, freschezza dati.
 **Fatto quando:** checklist passata; problemi trovati diventano task o fix sul branch di T5/T6.
 

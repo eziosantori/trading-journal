@@ -90,11 +90,11 @@ The databases `Trades`, `Journals` (Accounts), and `Instruments` already exist (
 
 **Env var:** `NOTION_DB_JOURNALS`
 
-> This table contains trading accounts. The primary account is FTMO #7489666.
+> This table contains trading accounts. The primary account is a prop-firm challenge account.
 
 | Property | Notion Type | Notes |
 |---|---|---|
-| `Name` | Title | Account name (e.g. "FTMO #7489666") |
+| `Name` | Title | Account name (e.g. "FTMO #1234567") |
 | `Broker` | Select | Broker / prop firm |
 | `Balance` | Number | Current balance |
 | `Date` | Date | Account creation / challenge start date |

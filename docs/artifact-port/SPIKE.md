@@ -1,6 +1,6 @@
 # Spike: trade-journal via Notion connector (2026-12-17)
 
-Artifact di prova: https://claude.ai/artifact/NAayS4u71CBxZhE8CfEa6V (privato)
+Artifact di prova: privato, link non riportato qui
 Capability dichiarata: `{"mcp":{"servers":[{"server":"Notion","tools":["notion-query-data-sources","notion-fetch"]}]}}`
 
 ## Verificato dal connettore (chiamate reali)
