@@ -24,6 +24,7 @@ La stessa UI gira in due modi, scelti a build time da `VITE_RUNTIME` (letto in `
 - Formati e correzioni verificate: `docs/artifact-port/SPIKE.md`; cosa non è portabile: `docs/artifact-port/MAPPING.md`; piano e registro: `docs/artifact-port/PLAN.md`.
 - **Regola: nessun numero di conto, token o altro segreto nel codice, nei test, nei documenti o nei commit.** Le fixture dei test sono inventate; i valori che arrivano da Notion non sono mai markup.
 - Limiti noti: quota di Notion sulle query (condivisa dal workspace, niente polling nell'artifact); nell'artifact i download sono bloccati (CSV copiato negli appunti); routine cerca-poi-crea non atomico; Rules, account/strumenti in scrittura e upload immagini non portati.
+- **Nuove opzioni negli enum di `src/lib/schema.ts`** (select e multi-select: Sentiment, Strategy, Mistakes, ...): vanno prima aggiunte su Notion. Il connettore dell'artifact rifiuta i valori non presenti nello schema (la REST API locale crea l'opzione da sola); il salvataggio fallisce con "Non è stato salvato nulla".
 
 ---
 

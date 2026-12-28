@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createMcpRepository, resetRoutineState } from './mcp'
-import { NotImplementedError, McpError, type McpClient } from './mcp-client'
+import { NotImplementedError, McpError, createMcpClient, type McpClient } from './mcp-client'
 import { SOURCES, TOOLS } from '@/config/notion-sources'
 
 const ID_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -256,6 +256,27 @@ describe('mcp repository', () => {
           return { pages: [{ id: ID_T }] }
         })
         const repo = createMcpRepository(c.client)
+        const p1 = repo.updateRoutine({ date: day, marketBias: 'Bullish' as never })
+        const p2 = repo.updateRoutine({ date: day, emotionAvg: 'Calm' as never })
+        await expect(p1).rejects.toMatchObject({ kind: 'refused' })
+        await expect(p2).resolves.toBeDefined()
+      })
+
+      it('after a Notion validation refusal (real client mapping) the queue goes on', async () => {
+        const validation = JSON.stringify({ code: 'validation_error', message: 'Invalid select value', additional_data: { tool_error_class: 'validation' } })
+        let writes = 0
+        const real = createMcpClient({
+          retryDelayMs: 0,
+          resolve: async () => ({
+            callTool: async (_s: string, tool: string) => {
+              if (tool === TOOLS.query) return { payload: { results: [] } }
+              if (tool === TOOLS.fetch) return { payload: page('{"Name":"2026-01-05"}') }
+              if (++writes === 1) throw { code: 'tool_error', message: validation }
+              return { payload: { pages: [{ id: ID_T }] } }
+            },
+          }),
+        })
+        const repo = createMcpRepository(real)
         const p1 = repo.updateRoutine({ date: day, marketBias: 'Bullish' as never })
         const p2 = repo.updateRoutine({ date: day, emotionAvg: 'Calm' as never })
         await expect(p1).rejects.toMatchObject({ kind: 'refused' })

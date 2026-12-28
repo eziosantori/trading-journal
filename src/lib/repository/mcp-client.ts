@@ -108,6 +108,33 @@ interface RuntimeError {
   result?: unknown
 }
 
+interface NotionToolError {
+  /** Notion's own message, readable (never the raw JSON). */
+  message: string | null
+  /** Notion refused the input before writing anything. */
+  validation: boolean
+}
+
+/** Reads the JSON Notion puts in a `tool_error` (in `message`, or in `result`). Never throws. */
+function parseNotionToolError(o: RuntimeError): NotionToolError {
+  const candidates: unknown[] = [o.message, o.result]
+  for (const c of candidates) {
+    let v: unknown = c
+    if (typeof v === 'string') {
+      const t = v.trim()
+      if (!t.startsWith('{')) continue
+      try { v = JSON.parse(t) } catch { continue }
+    }
+    if (!v || typeof v !== 'object') continue
+    const j = v as { code?: unknown; message?: unknown; additional_data?: unknown }
+    const extra = j.additional_data && typeof j.additional_data === 'object' ? (j.additional_data as { tool_error_class?: unknown }) : null
+    const validation = j.code === 'validation_error' || extra?.tool_error_class === 'validation'
+    const message = typeof j.message === 'string' && j.message.trim() ? j.message.trim() : null
+    if (validation || message) return { message, validation }
+  }
+  return { message: null, validation: false }
+}
+
 function mentionsUsageLimit(o: RuntimeError): boolean {
   let text = typeof o.message === 'string' ? o.message : ''
   try { text += JSON.stringify(o.result ?? '') } catch { /* ignore */ }
@@ -134,6 +161,8 @@ export function mapError(e: unknown, opts: { write?: boolean } = {}): McpError {
       'usage_limit', false, code,
     )
   }
+  const notion = code === 'tool_error' ? parseNotionToolError(o) : { message: null, validation: false }
+  const readable = notion.message ?? runtime
   const nothingSaved = write ? ' Non è stato salvato nulla.' : ''
   if (code && ACCESS_LOST_CODES.has(code)) {
     return new McpError(refusalText(code, runtime) + nothingSaved, 'access_lost', false, code)
@@ -141,13 +170,20 @@ export function mapError(e: unknown, opts: { write?: boolean } = {}): McpError {
   if (code && REFUSED_CODES.has(code)) {
     return new McpError(refusalText(code, runtime) + nothingSaved, 'refused', false, code)
   }
+  if (write && notion.validation) {
+    // Validation happens before Notion writes anything: a certain refusal.
+    return new McpError(
+      `Notion ha rifiutato il salvataggio: ${readable || 'dati non validi'}${/[.!?]$/.test(readable) ? '' : '.'} Non è stato salvato nulla.`,
+      'refused', false, code,
+    )
+  }
   if (write) {
     // tool_error, server_unavailable, upstream_error, cancelled, response_too_large, unknown codes:
     // the tool may have run.
-    const what = code === 'tool_error' ? (runtime || 'Errore di Notion.') : `Notion non ha dato una risposta definitiva (${code ?? 'errore'}).`
+    const what = code === 'tool_error' ? (readable || 'Errore di Notion.') : `Notion non ha dato una risposta definitiva (${code ?? 'errore'}).`
     return new McpError(`${what} ${CHECK_NOTION}`, 'write_unknown', false, code)
   }
-  return new McpError(runtime || 'Errore del connettore', 'tool_error', retryable, code, retryAfterMs)
+  return new McpError(readable || 'Errore del connettore', 'tool_error', retryable, code, retryAfterMs)
 }
 
 // --- connector status (for the UI banner) ---
