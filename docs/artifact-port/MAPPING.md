@@ -76,6 +76,7 @@ Elementi che il runtime artifact non può coprire come il backend, o che il back
 Le letture via connettore non restituiscono lo stesso formato della REST API. Dettagli e chiamate reali in
 [SPIKE.md](SPIKE.md); qui solo il riepilogo delle conseguenze per le route sopra.
 
+- **Select e multi-select: solo opzioni già nello schema.** Il connettore rifiuta (errore di validazione, prima di scrivere) un valore non presente tra le opzioni della proprietà; la REST API del backend locale invece crea l'opzione da sola. Ogni nuova opzione negli enum di `src/lib/schema.ts` va quindi aggiunta prima su Notion. L'app mostra il rifiuto come "Non è stato salvato nulla".
 - **`notion-query-data-sources` (rows):** oggetto piatto per riga; date espanse in `date:<Campo>:start` e `:is_datetime`;
   relazioni e multi-select come stringa JSON di array; campi vuoti omessi; `url` sempre presente (l'ID è nell'URL).
   Il parser di riga va fatto per entità (T4).
